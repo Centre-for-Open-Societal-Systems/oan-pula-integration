@@ -1,0 +1,15 @@
+# Local stack only: reach the running registry, and load location ids its legacy Master
+# Data knows. Only the containers that use the registry join its network.
+services:
+  crosswalk:
+    command: ["oan-pula-crosswalk", "--codes", "data/crosswalk_codes.draft.csv",
+              "--geo", "data/crosswalk_geo.local.csv", "--allow-legacy-geo-ids"]
+  worker:
+    networks: [internal, registry]
+  beat:
+    networks: [internal, registry]
+
+networks:
+  registry:
+    external: true
+    name: farmer-upstream-trial

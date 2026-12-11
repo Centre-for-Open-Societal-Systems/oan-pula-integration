@@ -1,0 +1,17 @@
+name: CI
+on:
+  push: {branches: [main]}
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run ruff check src tests scripts alembic
+      - run: uv run mypy
+      # The tests start their own Postgres; the runner image ships the binaries.
+      - run: uv run pytest

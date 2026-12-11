@@ -1,0 +1,96 @@
+{
+  "batch_reference": "ati-shape-sample-001",
+  "records": [
+    {
+      "record_id": "mavuno-ET-SAMPLE-0001",
+      "payload": {
+        "source_metadata": {
+          "farm_id": "ET-SAMPLE-0001"
+        },
+        "submission": {
+          "submitted_at": "2026-09-15T08:00:00Z",
+          "enumerator": {
+            "name": "Sample Enumerator",
+            "external_id": "sample-enum-1",
+            "device_id": "sample-device-1"
+          }
+        },
+        "household": {
+          "is_household_head": true,
+          "summary": {
+            "size_of_family": 1,
+            "number_of_children": 0,
+            "number_of_males": 1,
+            "number_of_females": 0
+          }
+        },
+        "farmer": {
+          "national_id": {
+            "type": "fan",
+            "value": "9007000100010001"
+          },
+          "names": {
+            "english": {
+              "given": "Sample",
+              "family": "Farmer",
+              "grandfather": "Example"
+            },
+            "amharic": {
+              "given": "አበበ",
+              "family": "ካሳ",
+              "grandfather": "ተስፋዬ"
+            }
+          },
+          "demographics": {
+            "gender": "male",
+            "age": 40,
+            "marital_status": "married",
+            "education": "basic",
+            "is_psnp_user": false
+          },
+          "contact": {
+            "has_personal_phone": true,
+            "phones": [
+              {
+                "number": "251911000931",
+                "type": "primary"
+              }
+            ]
+          },
+          "location": {
+            "region_code": "ET03",
+            "zone_code": "ET0305",
+            "woreda_code": "30513",
+            "kebele_code": "30513888013",
+            "coordinates": [
+              37.76,
+              6.29
+            ],
+            "primary_language_code": "am"
+          },
+          "livelihood": {
+            "farming_type": "crop_farming",
+            "income_sources": [
+              "crop"
+            ]
+          },
+          "production": {
+            "land_information": [
+              {
+                "ownership_type": "owner",
+                "land_id": "SAMPLE-LAND-1",
+                "total_land_area": 1.5,
+                "kebele_code": "30513888013",
+                "certificate": true,
+                "land_certificate_image": {
+                  "filename": "land-certificate.png",
+                  "data_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

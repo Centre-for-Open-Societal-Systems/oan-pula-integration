@@ -1,0 +1,94 @@
+# The whole service. The ledger and Redis are private to it: neither is published to the
+# host, and nothing but this service uses them. Run through scripts/compose.sh.
+name: oan-pula
+
+x-app: &app
+  image: oan-pula-integration:local
+  env_file: ../.env
+  networks: [internal]
+
+services:
+  # This service's own database: intake, queue state, crosswalks and audit. Registry data
+  # lives in the registry's database, reached through OAN_PULA_REGISTRY_DATABASE_URL.
+  ledger:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: oan_pula
+      POSTGRES_DB: oan_pula
+      POSTGRES_PASSWORD: ${OAN_PULA_LEDGER_PASSWORD:?run scripts/local_env.sh, or set it in .env}
+    volumes: ["ledger:/var/lib/postgresql/data"]
+    networks: [internal]
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oan_pula -d oan_pula"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Carries only row ids, so it keeps nothing: the ledger is the source of truth.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [internal]
+    restart: unless-stopped
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Only this service builds; the others reuse its image, so it is built once.
+  migrate:
+    <<: *app
+    build: {context: .., dockerfile: deploy/Dockerfile}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      ledger: {condition: service_healthy}
+
+  crosswalk:
+    <<: *app
+    command: ["oan-pula-crosswalk", "--codes", "data/crosswalk_codes.draft.csv",
+              "--geo", "data/crosswalk_geo.draft.csv"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  api:
+    <<: *app
+    ports: ["127.0.0.1:${OAN_PULA_API_PORT:-8010}:8000"]
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on: &ready
+      crosswalk: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/mavuno/health', timeout=4)"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "oan_pula.celery_app:celery_app", "worker", "--loglevel=INFO",
+              "--concurrency=2"]
+    restart: unless-stopped
+    mem_limit: 768m
+    depends_on: *ready
+
+  # One only: it re-sends whatever is due.
+  beat:
+    <<: *app
+    command: ["celery", "-A", "oan_pula.celery_app:celery_app", "beat", "--loglevel=INFO",
+              "--schedule=/tmp/celerybeat"]
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on: *ready
+
+networks:
+  internal:
+
+volumes:
+  ledger:
