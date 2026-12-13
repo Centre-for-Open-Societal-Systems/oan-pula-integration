@@ -1,0 +1,50 @@
+x-app: &app
+  build: .
+  env_file: .env
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+
+services:
+  api:
+    <<: *app
+    ports:
+      - "${MAVUNO_API_PORT:-8010}:${MAVUNO_API_PORT:-8010}"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, urllib.request; port = os.getenv('MAVUNO_API_PORT', '8010'); urllib.request.urlopen(f'http://127.0.0.1:{port}/mavuno/health').read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "mavuno_import_api.celery_app:celery_app", "worker", "--loglevel=INFO", "--concurrency=${MAVUNO_WORKER_CONCURRENCY:-2}"]
+
+  beat:
+    <<: *app
+    command: ["celery", "-A", "mavuno_import_api.celery_app:celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+
+  redis:
+    image: redis:7-alpine
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - mavuno_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mavuno_postgres_data:
