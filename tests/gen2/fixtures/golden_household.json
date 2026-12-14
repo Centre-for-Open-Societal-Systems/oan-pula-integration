@@ -14,7 +14,7 @@
         ],
         "farmer_identity": [
           {
-            "foundational_id": "111122223333",
+            "fin": "111122223333",
             "has_national_id": true,
             "consent_form": true,
             "pula_id": "ET-0001-1",

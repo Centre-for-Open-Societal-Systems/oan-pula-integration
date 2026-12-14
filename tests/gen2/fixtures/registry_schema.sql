@@ -1,4 +1,5 @@
 CREATE TABLE public.g2p_intake_form_farmers (
+    fin character varying,
     submission_id uuid NOT NULL,
     application_reference character varying,
     internal_record_id character varying NOT NULL,
@@ -260,6 +261,7 @@ CREATE TABLE public.g2p_register_farmer_phones (
     phone_e164 character varying
 );
 CREATE TABLE public.g2p_register_farmers (
+    fin character varying,
     internal_record_id character varying NOT NULL,
     functional_record_id character varying,
     link_internal_record_id character varying,

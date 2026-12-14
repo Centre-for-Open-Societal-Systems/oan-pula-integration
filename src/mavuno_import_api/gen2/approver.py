@@ -27,7 +27,7 @@ _logger = logging.getLogger("mavuno_import_api.gen2.approver")
 INTAKE_ARTIFACT = "registry.intake_form"
 CHANGE_ARTIFACT = "registry.change_request"
 # A change to who the farmer is needs a person.
-IDENTITY_FIELDS = frozenset({"foundational_id", "rid", "has_national_id", "pula_id"})
+IDENTITY_FIELDS = frozenset({"foundational_id", "fin", "rid", "has_national_id", "pula_id"})
 PAGE_SIZE = 100  # the most AWE gives at once
 APPROVE_COMMENT = "Pula approver: checks passed"
 
@@ -50,7 +50,7 @@ def review(record: dict[str, Any] | None, holders: list[str]) -> Review:
         return Review(False, "not a Pula record")
     if not record.get("pula_id"):
         return Review(False, "no farm_id")
-    if not record.get("foundational_id") and not record.get("rid"):
+    if not any(record.get(key) for key in ("foundational_id", "fin", "rid")):
         return Review(False, "no national ID")
     if not record.get("geo_lowest_level_value_id"):
         return Review(False, "no location")
@@ -116,16 +116,17 @@ def _read_intake(engine: Engine, submission_id: str) -> tuple[dict[str, Any] | N
     """The farmer on a submission, and who already holds its national ID."""
     with engine.connect() as connection:
         row = connection.execute(text(
-            "SELECT import_source, pula_id, foundational_id, rid, geo_lowest_level_value_id "
+            "SELECT import_source, pula_id, foundational_id, fin, rid, geo_lowest_level_value_id "
             "FROM g2p_intake_form_farmers WHERE submission_id = :id LIMIT 1"),
             {"id": submission_id}).mappings().first()
         if row is None:
             return None, []
-        fin = digits(row["foundational_id"])
+        number = digits(row["foundational_id"] or row["fin"])
         holders = list(connection.execute(text(
             "SELECT functional_record_id FROM g2p_register_farmers "
-            "WHERE replace(foundational_id, ' ', '') = :fin AND record_status <> 'ARCHIVED'"),
-            {"fin": fin}).scalars()) if fin else []
+            "WHERE (replace(foundational_id, ' ', '') = :number OR replace(fin, ' ', '') = :number) "
+            "AND record_status <> 'ARCHIVED'"),
+            {"number": number}).scalars()) if number else []
     return dict(row), holders
 
 

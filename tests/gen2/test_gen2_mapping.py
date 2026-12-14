@@ -39,13 +39,20 @@ def codes(result):
     return {issue.code for issue in result.report.issues}
 
 
+def test_a_fan_is_the_fayda_id(crosswalk):
+    payload = record(additional_farmers=[])
+    payload["farmer"]["national_id"] = {"type": "fan", "value": "1111 2222 3333 4444"}
+    identity = run(payload, crosswalk).farmers[0].payload["sections"]["farmer_identity"][0]
+    assert identity["foundational_id"] == "1111222233334444" and "fin" not in identity
+
+
 def test_head_sections(crosswalk):
     result = run(record(), crosswalk)
     assert not result.report.issues
     head, wife = result.farmers
     sections = head.payload["sections"]
     identity = sections["farmer_identity"][0]
-    assert identity == {"consent_form": True, "foundational_id": "111122223333", "has_national_id": True, "pula_id": "ET-0001-1",
+    assert identity == {"consent_form": True, "fin": "111122223333", "has_national_id": True, "pula_id": "ET-0001-1",
                         "import_source": "PULA", "enumerator_name": "Test Enumerator",
                         "enumerator_user_id": "enum-7", "data_collection_date": "2026-08-13"}
     assert sections["farmer_personal_details"][0]["middle_name"] == "Kassa"
