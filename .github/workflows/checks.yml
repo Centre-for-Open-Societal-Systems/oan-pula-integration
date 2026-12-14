@@ -1,0 +1,42 @@
+name: Checks
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # The tests start their own PostgreSQL from the runner's binaries (tests/gen2/gen2_postgres.py).
+      - run: pip install . "pytest>=8.3"
+      - run: python -m pytest -q -p no:cacheprovider tests
+
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the service image
+        run: docker build -t mavuno-import-api:ci .
+      - name: The API and the Celery app load in the image
+        run: docker run --rm --network none --entrypoint python mavuno-import-api:ci -c "import mavuno_import_api.main, mavuno_import_api.celery_app"
+
+  chart:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4.3.0
+        with:
+          version: v3.16.4
+      - name: Lint
+        run: helm lint helm/oan-pula-integration -f helm/environments/dev.yaml
+      - name: Render for dev
+        run: |
+          helm template oan-pula-integration helm/oan-pula-integration --namespace farmer-services \
+            -f helm/environments/dev.yaml --set image.repository=example/mavuno-import-api --set image.tag=ci > /dev/null

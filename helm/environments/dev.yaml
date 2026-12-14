@@ -1,0 +1,24 @@
+# Dev: namespace farmer-services, next to the dev Farmer Registry (namespace farmer, release
+# farmer-registry) and the Commons services (namespace commons). Credentials are in the Secret
+# oan-pula-integration (docs/DEPLOYMENT.md), never here.
+env:
+  MAVUNO_GEN2_PARTNER_API_URL: http://farmer-registry-partner-api.farmer.svc.cluster.local
+  MAVUNO_GEN2_STAFF_API_URL: http://farmer-registry-staff-portal-api.farmer.svc.cluster.local
+  MAVUNO_GEN2_MASTER_DATA_URL: http://commons-services-master-data-api.commons.svc.cluster.local
+  # The realm the registry's staff accounts are in on dev.
+  MAVUNO_GEN2_TOKEN_URL: http://commons-keycloak.commons.svc.cluster.local/realms/staff/protocol/openid-connect/token
+  MAVUNO_GEN2_CLIENT_ID: pula-writer
+  MAVUNO_GEN2_SENDER_ID: pula-partner
+  MAVUNO_GEN2_SIGNING_KID: pula-dev-1
+  MAVUNO_IMPORT_ALLOW_UPDATES: "true"
+  # The approver stays off until it is agreed; it must never be on in two services at once.
+  MAVUNO_GEN2_APPROVER_ENABLED: "false"
+  MAVUNO_GEN2_AWE_URL: http://commons-services-awe.commons.svc.cluster.local
+  MAVUNO_GEN2_APPROVER_TOKEN_URL: http://commons-keycloak.commons.svc.cluster.local/realms/staff/protocol/openid-connect/token
+
+api:
+  ingress:
+    enabled: false
+
+postgres:
+  storage: 5Gi
