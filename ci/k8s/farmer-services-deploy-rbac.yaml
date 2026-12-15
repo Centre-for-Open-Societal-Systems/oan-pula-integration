@@ -1,0 +1,31 @@
+# Let farmer:farmer-ci (the deployer in the Jenkins credential farmer-dev-kubeconfig) deploy
+# oan-pula-integration into namespace farmer-services on the dev cluster: the Jenkinsfile's
+# "Deploy (dev)" stage. farmer-ci is namespaced and may not create (or even get) namespaces, so the
+# namespace is made here, and the built-in admin ClusterRole is bound in this one namespace only, the
+# same pattern as livestock-registry ci/k8s/livestock-deploy-rbac.yaml. Nothing in farmer changes.
+#
+# Apply once, as the cluster admin:
+#   kubectl apply -f ci/k8s/farmer-services-deploy-rbac.yaml
+# Check:
+#   kubectl auth can-i create deployments -n farmer-services --as=system:serviceaccount:farmer:farmer-ci   # yes
+# Then create the Secret oan-pula-integration in farmer-services (docs/DEPLOYMENT.md) and re-run the
+# develop build.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: farmer-services
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: farmer-ci-admin
+  namespace: farmer-services
+subjects:
+  - kind: ServiceAccount
+    name: farmer-ci
+    namespace: farmer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin

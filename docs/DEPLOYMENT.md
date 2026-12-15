@@ -40,18 +40,18 @@ These are done once, by an administrator. The pipeline stops at "Deploy (dev)" u
 1. **Jenkins**: a multibranch job for this repository, like farmer-registry's. It uses the existing credentials
    `aws-ecr-creds` and `farmer-dev-kubeconfig`, and the `oan-ci-deploy` agent.
 2. **Access**: `aws-ecr-creds` may create and push to `eoan/pula-integration/*`. The deployer in
-   `farmer-dev-kubeconfig` may create namespace `farmer-services` and manage Deployments, StatefulSets, Services,
-   ConfigMaps, PVCs and Ingresses in it (oan-helm `environments/dev/values/oan-cluster-access.yaml`). The dev nodes
-   can pull from the ECR registry.
+   `farmer-dev-kubeconfig` (`farmer:farmer-ci`) cannot create namespaces, so an administrator creates
+   `farmer-services` and binds the built-in `admin` role to `farmer-ci` in it, and nowhere else:
+   `kubectl apply -f ci/k8s/farmer-services-deploy-rbac.yaml`. The pipeline does not create the namespace. The dev
+   nodes can pull from the ECR registry.
 3. **Registry accounts** (what `scripts/local_gen2_setup.sh` does on a local stack):
    * Keycloak, realm `staff`: confidential client `pula-writer` with a service account, given the
      `farmer-registry-staff-portal` roles **Data Editor** and **Intake Officer**.
    * Partner Management: partner `pula-partner` with an RS256 public key, key id `pula-dev-1`, approved.
    * Registry database: a login `pula_reader` with the `SELECT` grants of the script.
-4. **The Secret** `oan-pula-integration` in `farmer-services`:
+4. **The Secret** `oan-pula-integration` in `farmer-services` (after step 2, which creates the namespace):
 
    ```bash
-   kubectl create namespace farmer-services
    kubectl create secret generic oan-pula-integration -n farmer-services \
      --from-literal=POSTGRES_PASSWORD='<db password>' \
      --from-literal=DATABASE_URL='postgresql://mavuno:<db password>@oan-pula-integration-postgres:5432/mavuno_import' \
