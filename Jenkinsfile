@@ -97,10 +97,11 @@ pipeline {
                 withCredentials([file(credentialsId: env.KUBECONFIG_CREDENTIAL, variable: 'KUBECONFIG')]) {
                     sh '''
                         set -eu
-                        kubectl get namespace "$HELM_NAMESPACE" >/dev/null 2>&1 ||
-                          kubectl create namespace "$HELM_NAMESPACE"
+                        # The namespace and the deployer's access to it are made by an administrator
+                        # (ci/k8s/farmer-services-deploy-rbac.yaml): farmer-ci may not read or create
+                        # namespaces at cluster scope, so check the Secret inside it instead.
                         if ! kubectl get secret "$APP_SECRET" -n "$HELM_NAMESPACE" >/dev/null 2>&1; then
-                          echo "Secret $APP_SECRET is missing in namespace $HELM_NAMESPACE: see docs/DEPLOYMENT.md" >&2
+                          echo "Secret $APP_SECRET is missing in namespace $HELM_NAMESPACE, or the namespace or the deployer's access to it is: see docs/DEPLOYMENT.md" >&2
                           exit 1
                         fi
                         helm upgrade --install "$HELM_RELEASE" helm/oan-pula-integration \
