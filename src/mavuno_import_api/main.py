@@ -4,6 +4,8 @@ from sqlalchemy import text
 
 from .config import get_settings
 from .gen2.api.app import install
+from .gen2.config import get_settings as get_gen2_settings
+from .gen2.config import missing_registry_settings
 from .gen2.db import session_scope
 
 app = FastAPI(title="Mavuno Import API", version="0.1.0",
@@ -18,6 +20,9 @@ def health() -> dict[str, str]:
             session.execute(text("SELECT 1"))
     except Exception:
         return {"status": "degraded"}
+    # Up, but imports are refused until the registry connection is set (names, never values).
+    if missing_registry_settings(get_gen2_settings()):
+        return {"status": "ok", "registry": "not configured"}
     return {"status": "ok"}
 
 

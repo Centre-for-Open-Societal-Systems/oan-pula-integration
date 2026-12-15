@@ -12,9 +12,10 @@ from ..contract.models import BatchRequest, BatchResponse, ChunkResult, LandUpda
 from ..db import session_scope
 from ..intake import receive, receive_land
 from ..tasks import enqueue
-from .auth import require_api_key
+from .auth import require_api_key, require_registry
 
-router = APIRouter(prefix="/mavuno/imports", dependencies=[Depends(require_api_key)])
+router = APIRouter(prefix="/mavuno/imports",
+                   dependencies=[Depends(require_api_key), Depends(require_registry)])
 EXAMPLES = Path(__file__).parents[1] / "examples"
 
 

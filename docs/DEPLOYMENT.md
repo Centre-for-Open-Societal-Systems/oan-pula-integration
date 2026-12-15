@@ -35,7 +35,14 @@ Nothing in the `farmer` or `commons` namespaces is changed by the pipeline.
 
 ## Before the first deploy
 
-These are done once, by an administrator. The pipeline stops at "Deploy (dev)" until they are.
+These are done once, by an administrator. The pipeline stops at "Deploy (dev)" until step 2 is done.
+
+**Deploying before the registry accounts exist.** Once step 2 is done, the pipeline can deploy without steps 3
+and 4. If the Secret is missing, it creates a starter one with what it can make itself: `POSTGRES_PASSWORD`,
+`DATABASE_URL` and `MAVUNO_API_KEY`. The service then starts, keeps its own database and answers
+`/mavuno/health` with `{"status":"ok","registry":"not configured"}`. Imports get `503` and nothing is stored, and
+the worker sends nothing. Steps 3 and 4 add the registry settings to the same Secret, keeping these three values.
+After that, restart the API and worker (`kubectl -n farmer-services rollout restart deploy`) or re-run the build.
 
 1. **Jenkins**: a multibranch job for this repository, like farmer-registry's. It uses the existing credentials
    `aws-ecr-creds` and `farmer-dev-kubeconfig`, and the `oan-ci-deploy` agent.
@@ -72,7 +79,9 @@ kubectl port-forward -n farmer-services svc/oan-pula-integration-api 8010:8010
 curl http://localhost:8010/mavuno/health        # {"status":"ok"}
 ```
 
-`Missing settings: ...` in the API log names a key missing from the Secret or from `helm/environments/dev.yaml`.
+`Missing settings: ...` in the API log names a key the service cannot start without (`DATABASE_URL` or
+`MAVUNO_API_KEY`). `Registry not configured, imports are refused until these are set: ...` names the registry
+settings still missing from the Secret or from `helm/environments/dev.yaml`.
 
 ## Pula's access
 
