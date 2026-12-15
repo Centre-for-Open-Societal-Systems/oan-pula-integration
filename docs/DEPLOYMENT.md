@@ -44,7 +44,13 @@ These are done once, by an administrator. The pipeline stops at "Deploy (dev)" u
    `farmer-services` and binds the built-in `admin` role to `farmer-ci` in it, and nowhere else:
    `kubectl apply -f ci/k8s/farmer-services-deploy-rbac.yaml`. The pipeline does not create the namespace. The dev
    nodes can pull from the ECR registry.
-3. **Registry accounts** (what `scripts/local_gen2_setup.sh` does on a local stack):
+   **On dev, steps 2 to 4 are one script**, run once by a cluster admin and safe to run again:
+   `KUBECONFIG=<cluster-admin kubeconfig> scripts/dev_gen2_setup.sh` (needs kubectl, openssl and jq). It
+   applies the access file, creates the registry accounts below in registry-dev (Keycloak `commons-keycloak`,
+   Partner Management through the `farmer-registry-partner-api` pod, database `farmer_registry` on
+   `commons-postgresql`) and writes the Secret, keeping any value already in it. Then re-run the develop build.
+3. **Registry accounts** (what `scripts/local_gen2_setup.sh` does on a local stack, and `scripts/dev_gen2_setup.sh`
+   on dev):
    * Keycloak, realm `staff`: confidential client `pula-writer` with a service account, given the
      `farmer-registry-staff-portal` roles **Data Editor** and **Intake Officer**.
    * Partner Management: partner `pula-partner` with an RS256 public key, key id `pula-dev-1`, approved.
@@ -57,11 +63,12 @@ These are done once, by an administrator. The pipeline stops at "Deploy (dev)" u
      --from-literal=DATABASE_URL='postgresql://mavuno:<db password>@oan-pula-integration-postgres:5432/mavuno_import' \
      --from-literal=MAVUNO_API_KEY='<the key Pula sends>' \
      --from-literal=MAVUNO_GEN2_CLIENT_SECRET='<pula-writer secret>' \
-     --from-literal=MAVUNO_GEN2_REGISTRY_DATABASE_URL='postgresql://pula_reader:<password>@<registry db host>:5432/farmer_registry_db' \
+     --from-literal=MAVUNO_GEN2_REGISTRY_DATABASE_URL='postgresql://pula_reader:<password>@<registry db host>:5432/<registry db>' \
      --from-file=MAVUNO_GEN2_SIGNING_PRIVATE_KEY_PEM=pula.key
    ```
 
-   Optional keys: `MAVUNO_GEN2_ADMIN_API_KEY` (the `/admin` routes) and `MAVUNO_GEN2_APPROVER_CLIENT_SECRET`.
+   The registry database is `farmer_registry` on `commons-postgresql.commons.svc.cluster.local` on dev
+   (`farmer_registry_db` on a local stack). Optional keys: `MAVUNO_GEN2_ADMIN_API_KEY` (the `/admin` routes) and `MAVUNO_GEN2_APPROVER_CLIENT_SECRET`.
 
 ## Checking a deploy
 
