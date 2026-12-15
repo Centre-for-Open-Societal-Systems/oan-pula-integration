@@ -9,7 +9,7 @@ from functools import lru_cache
 
 from ..celery_app import celery_app
 from .approver import AweClient, run_reviews
-from .config import get_settings
+from .config import get_settings, missing_registry_settings
 from .db import _session_maker, session_scope
 from .queue.jobs import due
 from .states import RUNNABLE_STATES
@@ -27,14 +27,27 @@ def context() -> Context:
     return build_context(get_settings())
 
 
+def registry_configured() -> bool:
+    """Without the registry connection there is nothing to send to: the tasks wait, quietly.
+    Imports are refused until then, so no row is left waiting; a row from before stays as it is."""
+    if missing := missing_registry_settings(get_settings()):
+        _logger.debug("registry not configured, skipped: %s", ", ".join(missing))
+        return False
+    return True
+
+
 @celery_app.task(name="mavuno_import_api.gen2.process_submission", acks_late=True, ignore_result=True)
 def process_submission(submission_id: int) -> None:
+    if not registry_configured():
+        return
     for released in process(submission_id, context()):
         process_submission.delay(released)
 
 
 @celery_app.task(name="mavuno_import_api.gen2.dispatch_due", ignore_result=True)
 def dispatch_due() -> None:
+    if not registry_configured():
+        return
     settings = get_settings()
     with session_scope() as session:
         sweep_waiting(session, context())
@@ -50,6 +63,8 @@ def awe_client() -> AweClient:
 
 @celery_app.task(name="mavuno_import_api.gen2.review_approvals", ignore_result=True)
 def review_approvals() -> None:
+    if not registry_configured():
+        return
     with _session_maker()() as session:
         run_reviews(session, awe_client(), context().register.engine)
 

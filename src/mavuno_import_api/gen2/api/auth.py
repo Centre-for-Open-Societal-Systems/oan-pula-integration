@@ -3,7 +3,7 @@ import hmac
 from fastapi import HTTPException, Security
 from fastapi.security import APIKeyHeader
 
-from ..config import get_settings
+from ..config import get_settings, missing_registry_settings
 
 # Declared as security schemes so Swagger's Authorize button works.
 api_key_header = APIKeyHeader(name="X-Mavuno-Api-Key", scheme_name="Pula API key", auto_error=False)
@@ -17,6 +17,14 @@ def _matches(given: str | None, expected: str) -> bool:
 def require_api_key(key: str | None = Security(api_key_header)) -> None:
     if not _matches(key, get_settings().api_key.get_secret_value()):
         raise HTTPException(status_code=401, detail="Invalid or missing API key.")
+
+
+def require_registry() -> None:
+    """Imports only once the registry connection is set; checked after the API key."""
+    if missing_registry_settings(get_settings()):
+        raise HTTPException(status_code=503, headers={"Retry-After": "3600"}, detail=(
+            "The connection to the farmer registry is not configured yet. Nothing was stored: "
+            "send the batch again once it is."))
 
 
 def require_admin_key(key: str | None = Security(admin_key_header)) -> None:

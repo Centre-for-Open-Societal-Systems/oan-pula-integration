@@ -308,6 +308,45 @@ def test_the_start_up_check_names_what_is_missing():
     assert {"MAVUNO_GEN2_TOKEN_URL", "MAVUNO_GEN2_SIGNING_KID"} <= set(missing)
 
 
+def without(**unset):
+    """The settings in use, with some of them not set."""
+    from pydantic import SecretStr
+
+    from mavuno_import_api.gen2.config import get_settings
+    settings = get_settings()
+    return settings.model_copy(update={name: SecretStr("") if isinstance(getattr(settings, name), SecretStr)
+                                       else "" for name in unset})
+
+
+def test_the_service_starts_without_the_registry_connection(database, monkeypatch, caplog):
+    from mavuno_import_api.gen2 import setup
+    monkeypatch.setattr(setup, "get_settings", lambda: without(client_secret=1, registry_database_url=1))
+    setup.ensure_ready()  # a new deployment, before its registry accounts exist
+    assert "MAVUNO_GEN2_CLIENT_SECRET" in caplog.text
+    assert "MAVUNO_GEN2_REGISTRY_DATABASE_URL" in caplog.text
+    monkeypatch.setattr(setup, "get_settings", lambda: without(api_key=1))
+    with pytest.raises(RuntimeError, match="MAVUNO_API_KEY"):
+        setup.ensure_ready()
+
+
+def test_imports_are_refused_until_the_registry_connection_is_set(api, monkeypatch):
+    from mavuno_import_api.gen2.api import auth
+    monkeypatch.setattr(auth, "get_settings", lambda: without(signing_private_key_pem=1))
+    response = api.post("/mavuno/imports/batch", json={"batch_reference": "b1", "records": [{"payload": single()}]})
+    assert response.status_code == 503 and "not configured" in response.json()["detail"]
+    assert get("ET-0002-1") is None  # nothing stored
+    assert api.post("/mavuno/imports/batch", headers={"X-Mavuno-Api-Key": "wrong"},
+                    json={"records": [{"payload": single()}]}).status_code == 401  # the key comes first
+
+
+def test_the_worker_waits_for_the_registry_connection(database, monkeypatch):
+    from mavuno_import_api.gen2 import tasks
+    monkeypatch.setattr(tasks, "get_settings", lambda: without(client_secret=1))
+    monkeypatch.setattr(tasks, "context", lambda: pytest.fail("no registry context without its settings"))
+    tasks.dispatch_due()
+    tasks.process_submission(1)
+
+
 @pytest.mark.parametrize(("body", "error"), [
     ({"message": {"error": {"code": "REQ-VAL-000", "message": "no"}}}, "RegistryRefused"),
     ({"errors": [{"code": "REQ-VAL-001", "message": "no"}]}, "RegistryRefused"),

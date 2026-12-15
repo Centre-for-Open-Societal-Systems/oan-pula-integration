@@ -99,10 +99,34 @@ pipeline {
                         set -eu
                         # The namespace and the deployer's access to it are made by an administrator
                         # (ci/k8s/farmer-services-deploy-rbac.yaml): farmer-ci may not read or create
-                        # namespaces at cluster scope, so check the Secret inside it instead.
-                        if ! kubectl get secret "$APP_SECRET" -n "$HELM_NAMESPACE" >/dev/null 2>&1; then
-                          echo "Secret $APP_SECRET is missing in namespace $HELM_NAMESPACE, or the namespace or the deployer's access to it is: see docs/DEPLOYMENT.md" >&2
-                          exit 1
+                        # namespaces at cluster scope, so it looks for the Secret inside it instead.
+                        if ! found=$(kubectl get secret "$APP_SECRET" -n "$HELM_NAMESPACE" -o name 2>&1); then
+                          case "$found" in
+                            *NotFound*)
+                              # A first deploy: a starter Secret with what CI can make itself, the
+                              # service's own database password and API key. The service starts and
+                              # refuses imports until scripts/dev_gen2_setup.sh adds the registry
+                              # settings; it keeps these values. No value reaches the log.
+                              { set +x; } 2>/dev/null
+                              echo "Secret $APP_SECRET not found: creating a starter one (registry settings come from scripts/dev_gen2_setup.sh)"
+                              dir=$(mktemp -d)
+                              trap 'rm -rf "$dir"' EXIT
+                              random() { head -c 24 /dev/urandom | od -An -tx1 | tr -d '[:space:]'; }
+                              password=$(random)
+                              printf '%s' "$password" > "$dir/POSTGRES_PASSWORD"
+                              printf 'postgresql://mavuno:%s@%s-postgres:5432/mavuno_import' "$password" "$HELM_RELEASE" > "$dir/DATABASE_URL"
+                              random > "$dir/MAVUNO_API_KEY"
+                              kubectl create secret generic "$APP_SECRET" -n "$HELM_NAMESPACE" \
+                                --from-file="$dir/POSTGRES_PASSWORD" --from-file="$dir/DATABASE_URL" \
+                                --from-file="$dir/MAVUNO_API_KEY"
+                              set -x
+                              ;;
+                            *)
+                              echo "$found" >&2
+                              echo "Cannot read Secret $APP_SECRET in namespace $HELM_NAMESPACE: the namespace or the deployer's access to it is missing, see docs/DEPLOYMENT.md" >&2
+                              exit 1
+                              ;;
+                          esac
                         fi
                         helm upgrade --install "$HELM_RELEASE" helm/oan-pula-integration \
                           --namespace "$HELM_NAMESPACE" \

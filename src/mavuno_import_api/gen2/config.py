@@ -116,3 +116,14 @@ def missing_settings(settings: Settings) -> list[str]:
               "MAVUNO_GEN2_TOKEN_URL": settings.token_url,
               "MAVUNO_GEN2_CLIENT_SECRET": settings.client_secret.get_secret_value()}
     return [name for name, value in needed.items() if not value]
+
+
+# What the service needs to start at all. The rest of missing_settings is the registry connection:
+# without it the service still starts, keeps its own database and answers health checks, and
+# refuses imports until it is set (a new deployment, before its registry accounts exist).
+SERVICE_SETTINGS = ("DATABASE_URL", "MAVUNO_API_KEY")
+
+
+def missing_registry_settings(settings: Settings) -> list[str]:
+    """The registry connection's settings that are not set. Names only, never values."""
+    return [name for name in missing_settings(settings) if name not in SERVICE_SETTINGS]
