@@ -50,7 +50,10 @@ After that, restart the API and worker (`kubectl -n farmer-services rollout rest
    `farmer-dev-kubeconfig` (`farmer:farmer-ci`) cannot create namespaces, so an administrator creates
    `farmer-services` and binds the built-in `admin` role to `farmer-ci` in it, and nowhere else:
    `kubectl apply -f ci/k8s/farmer-services-deploy-rbac.yaml`. The pipeline does not create the namespace. The dev
-   nodes can pull from the ECR registry.
+   nodes have no kubelet ECR login, so the release keeps its own pull secret, `oan-pula-integration-ecr`. A hook
+   Job writes it before every install or upgrade, and a CronJob refreshes it every 6 hours. Both get the token with
+   the node's IAM role, as farmer-registry's charts do. That role must be allowed to read ECR
+   (`ecr:GetAuthorizationToken` and pull on `eoan/pula-integration/*`).
 3. **Registry accounts** (what `scripts/local_gen2_setup.sh` does on a local stack):
    * Keycloak, realm `staff`: confidential client `pula-writer` with a service account, given the
      `farmer-registry-staff-portal` roles **Data Editor** and **Intake Officer**.

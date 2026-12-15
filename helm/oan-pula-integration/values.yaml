@@ -2,6 +2,17 @@ image:
   repository: ""          # set by the pipeline: <account>.dkr.ecr.ap-south-1.amazonaws.com/eoan/pula-integration/mavuno-import-api
   tag: ""                 # set by the pipeline
   pullPolicy: IfNotPresent
+# ECR pull secret, created and refreshed by the release (a pre-install/pre-upgrade hook Job, then a
+# CronJob) from the node's IAM role, as farmer-registry's charts do: the image is in private ECR and
+# the dev nodes have no kubelet ECR credential provider. ECR tokens last 12 hours.
+ecrPullSecret:
+  enabled: true
+  name: oan-pula-integration-ecr
+  registry: ""            # default: the host part of image.repository
+  schedule: "0 */6 * * *"
+  awsCliImage: amazon/aws-cli:2.36.43
+  kubectlImage: alpine/k8s:1.31.1
+# Further pull secrets for every pod, as [{name: ...}].
 imagePullSecrets: []
 
 # The Secret with the credentials, made by an administrator (docs/DEPLOYMENT.md). Keys:
