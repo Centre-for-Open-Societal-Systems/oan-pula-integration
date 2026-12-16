@@ -4,19 +4,25 @@
 
 One multibranch Jenkins job reads the [`Jenkinsfile`](../Jenkinsfile), as farmer-registry's does.
 
-| Branch | Test | Build | Publish to ECR | Deploy to dev |
+| Branch | Test | Build | Publish to ECR | Deploy |
 |---|---|---|---|---|
-| `develop` (a push or a merge) | yes | yes | yes | yes |
+| `develop` (a push or a merge) | yes | yes | yes | dev |
+| `staging` (a merge of `develop`) | yes | yes | yes | staging |
 | Pull requests and other branches | yes | yes | no | no |
+
+Staging gets what `develop` has by a "Promote develop to staging" pull request from `develop` into `staging`, as
+in the other OAN repositories.
 
 * **Test**: the suite in [`ci/test.Dockerfile`](../ci/test.Dockerfile), with its own PostgreSQL.
 * **Build**: the [`Dockerfile`](../Dockerfile) image, then a check that the API and the Celery app load in it.
 * **Publish**: `aws-ecr-creds`, `ap-south-1`, repository `eoan/pula-integration/mavuno-import-api`, tag
-  `<version>-develop.<build>`. [`ci/ecr_repository.py`](../ci/ecr_repository.py) creates the repository the first
+  `<version>-<branch>.<build>`. [`ci/ecr_repository.py`](../ci/ecr_repository.py) creates the repository the first
   time, with immutable tags and scan on push.
-* **Deploy (dev)**: on the `oan-ci-deploy` agent with `farmer-dev-kubeconfig`, `helm upgrade --install` of
+* **Deploy**: on the `oan-ci-deploy` agent, `helm upgrade --install` of
   [`helm/oan-pula-integration`](../helm/oan-pula-integration) as release `oan-pula-integration` in namespace
-  `farmer-services`, with [`helm/environments/dev.yaml`](../helm/environments/dev.yaml).
+  `farmer-services`. From `develop`: dev, with `farmer-dev-kubeconfig` and
+  [`helm/environments/dev.yaml`](../helm/environments/dev.yaml). From `staging`: staging, with
+  `staging-farmer-kubeconfig` and [`helm/environments/staging.yaml`](../helm/environments/staging.yaml).
 
 GitHub Actions ([`checks.yml`](../.github/workflows/checks.yml)) runs the tests, the image build and the chart
 lint on every push and pull request.
@@ -35,7 +41,7 @@ Nothing in the `farmer` or `commons` namespaces is changed by the pipeline.
 
 ## Before the first deploy
 
-These are done once, by an administrator. The pipeline stops at "Deploy (dev)" until step 2 is done.
+These are done once, by an administrator. The pipeline stops at "Deploy" until step 2 is done.
 
 **Deploying before the registry accounts exist.** Once step 2 is done, the pipeline can deploy without steps 3
 and 4. If the Secret is missing, it creates a starter one with what it can make itself: `POSTGRES_PASSWORD`,
@@ -72,6 +78,18 @@ After that, restart the API and worker (`kubectl -n farmer-services rollout rest
    ```
 
    Optional keys: `MAVUNO_GEN2_ADMIN_API_KEY` (the `/admin` routes) and `MAVUNO_GEN2_APPROVER_CLIENT_SECRET`.
+
+### Staging
+
+The same steps, on the staging cluster. The pipeline stops at "Deploy" on `staging` until step 2 is done there.
+
+* **Access**: the cluster admin applies `ci/k8s/farmer-services-deploy-rbac.yaml` on the staging cluster, for
+  the deployer in `staging-farmer-kubeconfig`. If that deployer is not `farmer:farmer-ci`, change the subject
+  first. The staging nodes' IAM role must be allowed to read `eoan/pula-integration/*` in ECR.
+* **Registry accounts**: in the staging Keycloak (`https://keycloak.qa.oanstaging.com`, realm `staff`) and the
+  staging Partner Management, with the key id `pula-staging-1`. The registry database there is `farmer_registry`.
+* **The Secret** `oan-pula-integration` in `farmer-services` on the staging cluster, with staging values. Without
+  it the first deploy creates a starter one, as on dev.
 
 ## Checking a deploy
 
