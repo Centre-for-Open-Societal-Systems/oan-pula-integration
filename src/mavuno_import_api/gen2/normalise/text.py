@@ -36,6 +36,17 @@ def is_ethiopic(value: str) -> bool:
     return bool(_ETHIOPIC.fullmatch(value))
 
 
+# farmer-extension name_rules.py: AMHARIC_PATTERN, the rule for the three names in Amharic:
+# Ethiopic syllables (U+1200-U+135A), combining marks only after one, single spaces.
+_AMHARIC_NAME = re.compile(
+    r"[ሀ-ፚ][ሀ-ፚ፝-፟]*( [ሀ-ፚ][ሀ-ፚ፝-፟]*)*")
+
+
+def is_amharic_name(value: str) -> bool:
+    cleaned = unicodedata.normalize("NFC", value.strip())
+    return len(cleaned) <= MAX_NAME_LENGTH and bool(_AMHARIC_NAME.fullmatch(cleaned))
+
+
 def valid_email(value: str) -> bool:
     """farmer-extension derived.py: valid_email."""
     return 0 < len(value) <= 254 and bool(_EMAIL.match(value))

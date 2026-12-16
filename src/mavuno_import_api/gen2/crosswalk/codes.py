@@ -11,11 +11,14 @@ from typing import Any
 # Where a coded value goes, and the Master Data list it must be on.
 FIELDS: dict[str, dict[str, str]] = {
     "farmer_personal_details": {
-        "gender": "GENDER", "marital_status": "MARITAL_STATUS", "education_level": "EDUCATION_LEVEL",
-        "language_spoken": "LANGUAGE", "local_language": "LANGUAGE", "farming_type": "FARMING_TYPE"},
+        "gender": "GENDER", "marital_status": "MARITAL_STATUS", "language_spoken": "LANGUAGE",
+        "local_language": "LANGUAGE", "mother_tongue": "LANGUAGE", "farming_type": "FARMING_TYPE"},
     "farmer_phones": {"phone_type": "PHONE_NUMBER_TYPE"},
-    "farmer_socio_economic_health": {"income_sources": "SOURCE_OF_INCOME",
-                                     "source_of_income": "SOURCE_OF_INCOME"},
+    "farmer_socio_economic_health": {"education_level": "EDUCATION_LEVEL",
+                                     "income_sources": "SOURCE_OF_INCOME",
+                                     "source_of_income": "SOURCE_OF_INCOME",
+                                     "commodities_past_two_years": "CROP_COMMODITY",
+                                     "livestock_types_owned": "LIVESTOCK_TYPE"},
     "hh_members": {"gender": "GENDER", "relationship_to_the_head": "RELATIONSHIP_TO_HEAD"},
     "farmer_lands": {"land_ownership_type": "LAND_OWNERSHIP_TYPE", "unit": "LAND_SIZE_UNIT"},
     "farmer_crops_intake": {"commodity": "CROP_COMMODITY", "end_use": "CROP_END_USE"},

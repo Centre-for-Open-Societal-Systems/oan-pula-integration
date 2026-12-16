@@ -29,17 +29,18 @@
             "first_name": "Abebe",
             "middle_name": "Kassa",
             "last_name": "Tesfaye",
-            "first_name_local": "አበበ",
-            "middle_name_local": "ካሳ",
-            "last_name_local": "ተስፋዬ",
+            "first_name_amharic": "አበበ",
+            "father_name_amharic": "ካሳ",
+            "grandfather_name_amharic": "ተስፋዬ",
             "language_spoken": "AMHARIC",
             "local_language": "AMHARIC",
+            "mother_tongue": "AMHARIC",
             "gender": "MALE",
             "birth_date": "1990-01-01",
             "estimated_age": 36,
+            "knows_exact_birth_date": true,
             "marital_status": "MARRIED",
             "farming_type": "MIXED",
-            "education_level": "INTERMEDIARY",
             "has_personal_phone": true
           }
         ],
@@ -63,9 +64,20 @@
         "farmer_socio_economic_health": [
           {
             "is_farmer": true,
+            "education_level": "INTERMEDIARY",
             "income_sources": [
               "SOI_CROP_PRODUCTION",
               "SOI_LIVESTOCK_PRODUCTION"
+            ],
+            "family_size": 3,
+            "family_male_members": 2,
+            "family_female_members": 1,
+            "family_children": 1,
+            "commodities_past_two_years": [
+              "CROP_BREAD_WHEAT"
+            ],
+            "livestock_types_owned": [
+              "LSTK_GOAT"
             ],
             "is_psnp_user": false,
             "disabled": false
@@ -87,7 +99,11 @@
             "middle_name": "Kassa",
             "last_name": "Tesfaye",
             "gender": "MALE",
+            "first_name_amharic": "አበበ",
+            "father_name_amharic": "ካሳ",
+            "grandfather_name_amharic": "ተስፋዬ",
             "birth_date": "1990-01-01",
+            "estimated_age": 36,
             "is_head": true
           },
           {
@@ -204,17 +220,18 @@
             "first_name": "Almaz",
             "middle_name": "Tesfaye",
             "last_name": "Bekele",
-            "first_name_local": "አልማዝ",
-            "middle_name_local": "ተስፋዬ",
-            "last_name_local": "በቀለ",
+            "first_name_amharic": "አልማዝ",
+            "father_name_amharic": "ተስፋዬ",
+            "grandfather_name_amharic": "በቀለ",
             "language_spoken": "AMHARIC",
             "local_language": "AMHARIC",
+            "mother_tongue": "AMHARIC",
             "gender": "FEMALE",
             "birth_date": "1992-09-01",
             "estimated_age": 34,
+            "knows_exact_birth_date": false,
             "marital_status": "MARRIED",
-            "farming_type": "CROP",
-            "education_level": "BASIC"
+            "farming_type": "CROP"
           }
         ],
         "farmer_photo": [
@@ -231,6 +248,7 @@
         "farmer_socio_economic_health": [
           {
             "is_farmer": true,
+            "education_level": "BASIC",
             "income_sources": [
               "SOI_CROP_PRODUCTION"
             ],
