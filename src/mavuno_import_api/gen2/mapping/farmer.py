@@ -20,6 +20,7 @@ from ..normalise.text import (
     birth_date_from_age,
     clean,
     digits,
+    is_amharic_name,
     is_ethiopic,
     is_valid_name,
     national_phone,
@@ -95,6 +96,10 @@ class FarmerMapper:
             if text is None:
                 self.report.error(Code.CONTRACT_INVALID, f"{path}.names.{block}.{label}",
                                   "a local-language name is required")
+            elif amharic and is_ethiopic(text) and not is_amharic_name(text):
+                # Names not in Ge'ez at all are judged by non_geez_name_policy below.
+                self.report.error(Code.CONTRACT_INVALID, f"{path}.names.{block}.{label}",
+                                  "Amharic (Ge'ez script) letters only, single spaces between words")
             elif not is_valid_name(text):
                 self.report.error(Code.CONTRACT_INVALID, f"{path}.names.{block}.{label}",
                                   "letters, spaces, hyphens and apostrophes only")
@@ -108,13 +113,37 @@ class FarmerMapper:
                 self.report.warn(Code.CONTRACT_INVALID, f"{path}.names.{block}",
                                  f"{language} names not in Ge'ez script were dropped")
                 local = None
+        # The form has three name columns, each filled from its own source and nothing copied
+        # between them (farmer-registry odk/transform.py): English, the farmer's language when it
+        # is not Amharic (*_local), and Amharic (*_amharic, required when the language is Amharic).
+        # When the language is Amharic, its names are the ones checked above (None when dropped).
+        amharic_names = local if amharic else self.optional_amharic(farmer, path)
+        if amharic:
+            local = None
         return compact({
             "first_name": clean(english.given), "middle_name": clean(english.family),
             "last_name": clean(english.grandfather),
             "first_name_local": clean(local.given) if local else None,
             "middle_name_local": clean(local.family) if local else None,
             "last_name_local": clean(local.grandfather) if local else None,
-            "language_spoken": language, "local_language": language})
+            "first_name_amharic": clean(amharic_names.given) if amharic_names else None,
+            "father_name_amharic": clean(amharic_names.family) if amharic_names else None,
+            "grandfather_name_amharic": clean(amharic_names.grandfather) if amharic_names else None,
+            # Pula asks one language, the farmer's primary language: the form's mother tongue,
+            # and the Local Language the names are written in.
+            "language_spoken": language, "local_language": language, "mother_tongue": language})
+
+    def optional_amharic(self, farmer: Farmer, path: str) -> NameParts | None:
+        """Amharic names sent for a farmer whose language is another: kept when whole and in Ge'ez."""
+        names = farmer.names.amharic
+        parts = [clean(part) for part in (names.given, names.family, names.grandfather)] if names else []
+        if not any(parts):
+            return None
+        if all(part and is_amharic_name(part) for part in parts):
+            return names
+        self.report.warn(Code.CONTRACT_INVALID, f"{path}.names.amharic",
+                         "incomplete or not in Ge'ez script; dropped")
+        return None
 
     def national_id(self, farmer: Farmer, path: str) -> dict[str, Any]:
         kind = token(farmer.national_id.type) if farmer.national_id else None
@@ -144,6 +173,8 @@ class FarmerMapper:
             self.report.error(Code.CONTRACT_INVALID, f"{path}.demographics.birthdate",
                               "cannot be in the future")
         age = None
+        # The form's "Knows the exact date of birth": yes for a birth date sent, no for an age alone.
+        knows_exact = birth is not None
         if birth is not None:
             # The age always follows from a real birth date, so the registry's rule that the two
             # agree within a year holds; an age sent alongside is not used.
@@ -164,6 +195,7 @@ class FarmerMapper:
         return compact({
             "gender": self.code("GENDER", details.gender, f"{path}.demographics.gender", required=True),
             "birth_date": birth.isoformat() if birth else None, "estimated_age": age,
+            "knows_exact_birth_date": knows_exact if age is not None else None,
             "marital_status": self.code("MARITAL_STATUS", details.marital_status,
                                         f"{path}.demographics.marital_status", required=True)})
 
@@ -364,6 +396,32 @@ class FarmerMapper:
                 "livestock_water_source": single(animal_waters)})]
         return out
 
+    def family(self, record: FarmerRecord) -> dict[str, int]:
+        """The family the farmer reported, as the form's counts take it (odk/transform.py)."""
+        summary = record.household.summary
+        counts = {"family_size": summary.size_of_family, "family_male_members": summary.number_of_males,
+                  "family_female_members": summary.number_of_females,
+                  "family_children": summary.number_of_children}
+        kept = {key: value for key, value in counts.items()
+                if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100}
+        for key in counts.keys() - kept.keys():
+            if counts[key] is not None:
+                self.report.warn(Code.CONTRACT_INVALID, "household.summary",
+                                 f"{key} must be a whole number from 0 to 100; dropped")
+        size = kept.get("family_size")
+        if size is not None:
+            for key in ("family_male_members", "family_female_members", "family_children"):
+                if kept.get(key, 0) > size:
+                    self.report.warn(Code.CONTRACT_INVALID, "household.summary",
+                                     f"{key} is larger than the family size; dropped")
+                    kept.pop(key)
+        return kept
+
+    def listed(self, attribute: str, values: list[str | None]) -> list[str] | None:
+        """Codes for a summary list; a value with no code is reported where it is used (children)."""
+        mapped = (self.crosswalk.code(attribute, value) for value in values if clean(value))
+        return list(dict.fromkeys(code for code in mapped if code)) or None
+
     def codes(self, attribute: str, values: list[str] | None, path: str) -> list[str]:
         mapped = (self.code(attribute, value, path) for value in values or [])
         return list(dict.fromkeys(code for code in mapped if code))
@@ -427,18 +485,26 @@ class FarmerMapper:
         # The names live in the personal details section on develop.
         out["farmer_personal_details"] = [compact({
             **name, **personal, "farming_type": farming,
-            "education_level": self.education(farmer.demographics.education,
-                                              f"{path}.demographics.education"),
             "has_personal_phone": to_bool(farmer.contact.has_personal_phone),
             "email": email, "emails": [{"address": email, "is_primary": True}] if email else None})]
         out["farmer_photo"] = [{}]
         out["farmer_phones"] = self.phones(farmer, path)
+        # The record's household summary is its own farmer's family; an additional farmer sends none.
+        family = self.family(record) if farmer is record.farmer else {}
         out["farmer_socio_economic_health"] = [compact({
             # Everyone Pula sends as a farmer (the head and each additional farmer) is one; the
             # registry keeps the flag on this section. Other household members are not sent as farmers.
             "is_farmer": True,
+            # The form asks the education level in this section, as Gen1's ODK form does.
+            "education_level": self.education(farmer.demographics.education,
+                                              f"{path}.demographics.education"),
             "income_sources": income or None, "source_of_income": single(income),
             "source_of_income_other": clean(farmer.livelihood.other_income_source),
+            **family,
+            "commodities_past_two_years": self.listed("CROP_COMMODITY", [
+                crop.crop_code for crop in farmer.production.crop_information]),
+            "livestock_types_owned": self.listed("LIVESTOCK_TYPE", [
+                animal.livestock_code for animal in farmer.production.livestock_information]),
             "is_psnp_user": self.required_bool(farmer.demographics.is_psnp_user,
                                                f"{path}.demographics.is_psnp_user"),
             "disabled": to_bool(farmer.demographics.is_disabled)})]
