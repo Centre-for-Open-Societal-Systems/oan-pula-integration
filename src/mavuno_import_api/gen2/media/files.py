@@ -64,28 +64,43 @@ def decode_base64(value: str) -> bytes:
         raise MediaError(Code.MEDIA_INVALID, "not valid base64") from None
 
 
-def fetch(url: str, client: httpx.Client, settings: Settings) -> bytes:
+MAX_REDIRECTS = 3
+
+
+def _check_source(url: str, settings: Settings) -> None:
+    """Only the allowed schemes and hosts: an entry ".example.com" takes example.com and its subdomains."""
     parts = urlsplit(url)
-    host = parts.hostname or ""
+    host = (parts.hostname or "").lower()
     if parts.scheme not in settings.media_allowed_schemes or not any(
-            host.endswith(suffix) for suffix in settings.media_allowed_host_suffixes):
+            host.endswith(suffix) or host == suffix.lstrip(".") for suffix in settings.media_allowed_host_suffixes):
         raise MediaError(Code.MEDIA_INVALID, f"host {host!r} is not an allowed file source")
+
+
+def fetch(url: str, client: httpx.Client, settings: Settings) -> bytes:
+    """The file at url. A redirect is followed, up to MAX_REDIRECTS, only to an allowed source:
+    each hop is checked as the first, so a link cannot send the service anywhere else."""
     limit = max(settings.max_image_bytes, settings.max_pdf_bytes)
     try:
-        with client.stream("GET", url, timeout=settings.media_fetch_timeout_seconds,
-                           follow_redirects=False) as response:
-            if response.status_code in (401, 403, 404, 410):
-                raise MediaError(Code.MEDIA_EXPIRED, f"source answered {response.status_code}")
-            if response.status_code != 200:
-                raise MediaError(Code.MEDIA_FETCH_FAILED, f"source answered {response.status_code}",
-                                 transient=response.status_code >= 500)
-            chunks, size = [], 0
-            for chunk in response.iter_bytes():
-                size += len(chunk)
-                if size > limit:
-                    raise MediaError(Code.MEDIA_TOO_LARGE, f"over {limit} bytes")
-                chunks.append(chunk)
-            return b"".join(chunks)
+        for _ in range(MAX_REDIRECTS + 1):
+            _check_source(url, settings)
+            with client.stream("GET", url, timeout=settings.media_fetch_timeout_seconds,
+                               follow_redirects=False) as response:
+                if response.is_redirect and response.headers.get("location"):
+                    url = str(response.url.join(response.headers["location"]))
+                    continue
+                if response.status_code in (401, 403, 404, 410):
+                    raise MediaError(Code.MEDIA_EXPIRED, f"source answered {response.status_code}")
+                if response.status_code != 200:
+                    raise MediaError(Code.MEDIA_FETCH_FAILED, f"source answered {response.status_code}",
+                                     transient=response.status_code >= 500)
+                chunks, size = [], 0
+                for chunk in response.iter_bytes():
+                    size += len(chunk)
+                    if size > limit:
+                        raise MediaError(Code.MEDIA_TOO_LARGE, f"over {limit} bytes")
+                    chunks.append(chunk)
+                return b"".join(chunks)
+        raise MediaError(Code.MEDIA_FETCH_FAILED, f"more than {MAX_REDIRECTS} redirects")
     except httpx.TransportError as error:
         raise MediaError(Code.MEDIA_FETCH_FAILED, type(error).__name__, transient=True) from None
 

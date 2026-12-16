@@ -56,6 +56,9 @@ def in_ethiopia(longitude: float, latitude: float) -> bool:
             and ETHIOPIA_LATITUDE[0] <= latitude <= ETHIOPIA_LATITUDE[1])
 
 
+# Asked in Location Information, not with the names.
+LOCATION_LANGUAGES = ("mother_tongue", "local_language")
+
 class FarmerMapper:
     def __init__(self, crosswalk: Crosswalk, settings: Settings, report: Report, today: date) -> None:
         self.crosswalk, self.settings, self.report, self.today = crosswalk, settings, report, today
@@ -483,12 +486,20 @@ class FarmerMapper:
             self.report.warn(Code.CONTRACT_INVALID, f"{path}.contact.email", "not a valid address; dropped")
             email = None
         # The names live in the personal details section on develop.
+        # The form asks the mother tongue and the Local Language in Location Information, as the
+        # ODK form does; language_spoken stays here, the language the names are checked against.
+        languages = {key: name[key] for key in LOCATION_LANGUAGES if key in name}
+        phones = self.phones(farmer, path)
+        has_personal_phone = to_bool(farmer.contact.has_personal_phone)
         out["farmer_personal_details"] = [compact({
-            **name, **personal, "farming_type": farming,
-            "has_personal_phone": to_bool(farmer.contact.has_personal_phone),
+            **{key: value for key, value in name.items() if key not in LOCATION_LANGUAGES},
+            **personal, "farming_type": farming,
+            # Required on the form. Not sent: yes when the farmer has a number, as the registry's
+            # ODK import answers it (odk/transform.py).
+            "has_personal_phone": bool(phones) if has_personal_phone is None else has_personal_phone,
             "email": email, "emails": [{"address": email, "is_primary": True}] if email else None})]
         out["farmer_photo"] = [{}]
-        out["farmer_phones"] = self.phones(farmer, path)
+        out["farmer_phones"] = phones
         # The record's household summary is its own farmer's family; an additional farmer sends none.
         family = self.family(record) if farmer is record.farmer else {}
         out["farmer_socio_economic_health"] = [compact({
@@ -508,7 +519,7 @@ class FarmerMapper:
             "is_psnp_user": self.required_bool(farmer.demographics.is_psnp_user,
                                                f"{path}.demographics.is_psnp_user"),
             "disabled": to_bool(farmer.demographics.is_disabled)})]
-        out["farmer_location"] = [self.location_section(geo, coordinates)]
+        out["farmer_location"] = [{**self.location_section(geo, coordinates), **languages}]
         lands = [self.land(land, index, geo, path, media)
                  for index, land in enumerate(farmer.production.land_information)]
         children = self.children(farmer, lands, path)

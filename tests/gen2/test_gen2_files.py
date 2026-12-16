@@ -67,3 +67,46 @@ def test_refs():
 def test_credentials_never_reach_logs():
     url = "https://b.s3.amazonaws.com/a.pdf?X-Amz-Signature=secret"
     assert "secret" not in redact_url(url)
+
+
+def _redirects(routes):
+    """A source answering each url in routes with a redirect to the next, or the file."""
+    def handler(request):
+        target = routes[str(request.url)]
+        if isinstance(target, bytes):
+            return httpx.Response(200, content=target)
+        return httpx.Response(302, headers={"location": target})
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+PICSUM = SETTINGS.model_copy(update={"media_allowed_host_suffixes": [".amazonaws.com", ".picsum.photos"]})
+
+
+def test_a_redirect_to_an_allowed_source_is_followed():
+    client = _redirects({"https://picsum.photos/seed/picsum/200/300": "https://fastly.picsum.photos/id/866.jpg",
+                         "https://fastly.picsum.photos/id/866.jpg": b"jpeg"})
+    # ".picsum.photos" takes the domain itself and its subdomains.
+    assert fetch("https://picsum.photos/seed/picsum/200/300", client, PICSUM) == b"jpeg"
+
+
+@pytest.mark.parametrize("target", ["https://169.254.169.254/latest/meta-data", "http://fastly.picsum.photos/a",
+                                    "https://evil.example/a"])
+def test_a_redirect_elsewhere_is_refused(target):
+    client = _redirects({"https://picsum.photos/a": target, target: b"secret"})
+    with pytest.raises(MediaError) as error:
+        fetch("https://picsum.photos/a", client, PICSUM)
+    assert error.value.code == Code.MEDIA_INVALID
+
+
+def test_redirects_are_limited():
+    client = _redirects({"https://picsum.photos/a": "https://picsum.photos/a"})
+    with pytest.raises(MediaError) as error:
+        fetch("https://picsum.photos/a", client, PICSUM)
+    assert error.value.code == Code.MEDIA_FETCH_FAILED
+
+
+def test_a_suffix_is_not_a_lookalike_domain():
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=b"x")))
+    for url in ("https://notpicsum.photos/a", "https://picsum.photos.evil.example/a"):
+        with pytest.raises(MediaError):
+            fetch(url, client, PICSUM)

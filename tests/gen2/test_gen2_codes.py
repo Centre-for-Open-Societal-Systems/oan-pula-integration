@@ -53,8 +53,9 @@ def test_a_registry_on_the_gen1_codes_gets_them(gen1):
     head = result.farmers[0].payload["sections"]
     person = head["farmer_personal_details"][0]
     socio = head["farmer_socio_economic_health"][0]
+    location = head["farmer_location"][0]
     assert (person["gender"], socio["education_level"], person["farming_type"], person["language_spoken"],
-            person["mother_tongue"]) == ("Male", "intermediary", "mixed_farming", "Amharic", "Amharic")
+            location["mother_tongue"]) == ("Male", "intermediary", "mixed_farming", "Amharic", "Amharic")
     assert socio["commodities_past_two_years"] == ["wheat"]
     assert head["farmer_crops_intake"][0]["commodity"] == "wheat"
     assert head["farmer_lands"][0]["land_ownership_type"] == "owner"

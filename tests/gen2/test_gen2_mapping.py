@@ -57,7 +57,11 @@ def test_head_sections(crosswalk):
     assert sections["farmer_personal_details"][0]["estimated_age"] == 36
     person = sections["farmer_personal_details"][0]
     assert person["knows_exact_birth_date"] is True
-    assert person["mother_tongue"] == person["local_language"] == "AMHARIC"
+    # The form asks both languages in Location Information.
+    location = sections["farmer_location"][0]
+    assert location["mother_tongue"] == location["local_language"] == "AMHARIC"
+    assert "mother_tongue" not in person and "local_language" not in person
+    assert person["has_personal_phone"] is True
     # The Amharic names go to their own column; the farmer's-language column is for other languages.
     assert person["first_name_amharic"] and "first_name_local" not in person
     socio = sections["farmer_socio_economic_health"][0]
@@ -394,3 +398,14 @@ def test_every_farmer_pula_sends_is_flagged_a_farmer(crosswalk):
     result = run(record(), crosswalk)
     assert [farmer.payload["sections"]["farmer_socio_economic_health"][0]["is_farmer"]
             for farmer in result.farmers] == [True, True]
+
+
+@pytest.mark.parametrize(("sent", "phones", "answer"), [
+    (None, [{"number": "251911000111", "type": "primary"}], True),  # not sent: yes, the farmer has a number
+    (False, [{"number": "251911000111", "type": "family"}], False),  # sent: kept
+])
+def test_the_personal_phone_question_is_always_answered(crosswalk, sent, phones, answer):
+    data = record()
+    data["farmer"]["contact"].update(has_personal_phone=sent, phones=phones)
+    person = run(data, crosswalk).farmers[0].payload["sections"]["farmer_personal_details"][0]
+    assert person["has_personal_phone"] is answer

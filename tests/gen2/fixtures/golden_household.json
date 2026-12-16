@@ -33,8 +33,6 @@
             "father_name_amharic": "ካሳ",
             "grandfather_name_amharic": "ተስፋዬ",
             "language_spoken": "AMHARIC",
-            "local_language": "AMHARIC",
-            "mother_tongue": "AMHARIC",
             "gender": "MALE",
             "birth_date": "1990-01-01",
             "estimated_age": 36,
@@ -130,7 +128,9 @@
             "geo_lowest_level_value_id": "ET08021918",
             "geo_code_hierarchy_json": "{\"hierarchy\": [{\"level_mnemonic\": \"REGION\", \"level_value_id\": \"ET08\", \"level_value_mnemonic\": \"South Ethiopian\"}, {\"level_mnemonic\": \"ZONE\", \"level_value_id\": \"ET0802\", \"level_value_mnemonic\": \"Gamo\"}, {\"level_mnemonic\": \"WOREDA\", \"level_value_id\": \"ET080219\", \"level_value_mnemonic\": \"Mirab Abaya\"}, {\"level_mnemonic\": \"KEBELE\", \"level_value_id\": \"ET08021918\", \"level_value_mnemonic\": \"Menena\"}]}",
             "longitude": 37.5,
-            "latitude": 6.1
+            "latitude": 6.1,
+            "mother_tongue": "AMHARIC",
+            "local_language": "AMHARIC"
           }
         ],
         "farmer_lands": [
@@ -224,14 +224,13 @@
             "father_name_amharic": "ተስፋዬ",
             "grandfather_name_amharic": "በቀለ",
             "language_spoken": "AMHARIC",
-            "local_language": "AMHARIC",
-            "mother_tongue": "AMHARIC",
             "gender": "FEMALE",
             "birth_date": "1992-09-01",
             "estimated_age": 34,
             "knows_exact_birth_date": false,
             "marital_status": "MARRIED",
-            "farming_type": "CROP"
+            "farming_type": "CROP",
+            "has_personal_phone": true
           }
         ],
         "farmer_photo": [
@@ -263,7 +262,9 @@
             "geo_lowest_level_value_id": "ET08021918",
             "geo_code_hierarchy_json": "{\"hierarchy\": [{\"level_mnemonic\": \"REGION\", \"level_value_id\": \"ET08\", \"level_value_mnemonic\": \"South Ethiopian\"}, {\"level_mnemonic\": \"ZONE\", \"level_value_id\": \"ET0802\", \"level_value_mnemonic\": \"Gamo\"}, {\"level_mnemonic\": \"WOREDA\", \"level_value_id\": \"ET080219\", \"level_value_mnemonic\": \"Mirab Abaya\"}, {\"level_mnemonic\": \"KEBELE\", \"level_value_id\": \"ET08021918\", \"level_value_mnemonic\": \"Menena\"}]}",
             "longitude": 37.5,
-            "latitude": 6.1
+            "latitude": 6.1,
+            "mother_tongue": "AMHARIC",
+            "local_language": "AMHARIC"
           }
         ],
         "farmer_lands": [],
