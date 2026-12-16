@@ -11,9 +11,11 @@ from mavuno_import_api.gen2.config import Settings
 from mavuno_import_api.gen2.contract.models import FarmerRecord
 from mavuno_import_api.gen2.crosswalk.loader import DATA
 from mavuno_import_api.gen2.crosswalk.guard import invalid_codes
+from mavuno_import_api.gen2.delivery import Job, record_of
 from mavuno_import_api.gen2.crosswalk.table import Crosswalk, GeoRow
 from mavuno_import_api.gen2.errors import Code
 from mavuno_import_api.gen2.mapping.farmer import map_record
+from mavuno_import_api.gen2.normalise.text import form_phone
 
 TODAY = date(2026, 11, 4)
 KEBELE = GeoRow("70203888013", "Menena", "ET080219", "Mirab Abaya", "ET0802", "Gamo", "ET08",
@@ -74,6 +76,23 @@ def test_phones_are_deduped_and_one_is_primary(crosswalk):
     phones = run(record(), crosswalk).farmers[0].payload["sections"]["farmer_phones"]
     assert [phone["phone_number"] for phone in phones] == ["911000111", "922000222"]
     assert [phone["is_primary"] for phone in phones] == [False, True]
+
+
+def test_a_new_farmers_phones_go_as_the_form_takes_them(crosswalk):
+    """The registry's form takes 251 then nine digits (^251\\d{9}$), checked on the number sent."""
+    farmer = run(record(), crosswalk).farmers[0]
+    job = Job(message_id="m-1", pula_id=farmer.pula_id, role=farmer.role, payload=farmer.payload,
+              done={"documents": {"certificate-land-1": "doc-1"}})
+    sent = record_of(job)["sections"]["farmer_phones"]
+    assert [phone["phone_number"] for phone in sent] == ["251911000111", "251922000222"]
+    # The mapped payload keeps the nine digits the register holds, to match them on an update.
+    assert farmer.payload["sections"]["farmer_phones"][0]["phone_number"] == "911000111"
+
+
+@pytest.mark.parametrize("value, sent", [("911000111", "251911000111"), ("0911000111", "251911000111"),
+                                         ("+251911000111", "251911000111"), ("251911000111", "251911000111")])
+def test_form_phone(value, sent):
+    assert form_phone(value) == sent
 
 
 def test_children_hang_on_a_land_and_dupes_merge(crosswalk):

@@ -11,6 +11,7 @@ from typing import Any
 
 from .config import Settings
 from .errors import Code
+from .normalise.text import form_phone
 from .registry.changes import check_land_woredas, plan_update
 from .registry.partner_api import PartnerApi
 from .registry.records import resolved
@@ -71,6 +72,8 @@ def record_of(job: Job, household: str | None = None) -> dict[str, Any]:
     files.update(job.done.get("documents") or {})
     sections = {name: kept for name, rows in job.payload["sections"].items()
                 if (kept := [row for source in rows if (row := resolved(source, files))])}
+    for row in sections.get("farmer_phones") or []:
+        row["phone_number"] = form_phone(row.get("phone_number"))
     record: dict[str, Any] = {"pula_id": job.pula_id, "sections": sections}
     if household:
         record["head_household_id"] = household

@@ -220,4 +220,6 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Local stack settings
-.env.gen2
+# Every local env file (secrets); only the example is committed.
+.env.*
+!.env.example

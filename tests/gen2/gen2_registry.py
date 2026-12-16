@@ -258,6 +258,8 @@ class FakeRegistry:
                     farmer.update(row)
                     continue
                 table = MESSAGE_TABLES[section]
+                if table == "farmer_phones":
+                    row = self._phone(row)
                 reference, link = row.pop("land_ref", None), row.pop("link_land_ref", None)
                 row_id = household_id if table == "households" else lands.get(reference) or str(uuid.uuid4())
                 if table != "households":
@@ -272,6 +274,15 @@ class FakeRegistry:
                     draft_status="DRAFT" if self.lacks else "FINAL")
         self.insert("g2p_intake_form_farmers", **{**farmer, "submission_id": submission})
         self.forms[submission] = tables
+
+    @staticmethod
+    def _phone(row: dict) -> dict:
+        """As the registry takes a phone row: the form's pattern on the number sent, then its nine
+        national digits kept."""
+        number = str(row.get("phone_number") or "")
+        if not re.fullmatch(r"251\d{9}", number):
+            raise Refusal(f"Phone number: Enter the phone as 251 followed by 9 digits, not {number}")
+        return {**row, "phone_number": number[3:]}
 
     def _stored(self, value):
         if not (isinstance(value, dict) and value.get("__type") == "File"):
@@ -363,6 +374,8 @@ class FakeRegistry:
             action = row.pop("edit_action")
             record = row.pop("internal_record_id", None) or request["internal_record_id"]
             if action == "ADD":
+                if table == "g2p_register_farmer_phones":
+                    row = self._phone(row)
                 self.insert(table, **{**row, "internal_record_id": record, "record_status": "ACTIVE"})
             else:
                 self.update(table, record, **row)
