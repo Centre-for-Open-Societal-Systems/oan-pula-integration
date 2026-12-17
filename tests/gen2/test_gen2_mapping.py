@@ -53,8 +53,15 @@ def test_head_sections(crosswalk):
     assert sections["farmer_personal_details"][0]["birth_date"] == "1990-01-01"
     # The age follows from the birth date (TODAY is 2026-11-04).
     assert sections["farmer_personal_details"][0]["estimated_age"] == 36
-    assert sections["farmer_personal_details"][0]["education_level"] == "INTERMEDIARY"
-    assert "education_level" not in sections["farmer_socio_economic_health"][0]
+    person = sections["farmer_personal_details"][0]
+    assert person["knows_exact_birth_date"] is True
+    assert person["mother_tongue"] == person["local_language"] == "AMHARIC"
+    # The Amharic names go to their own column; the farmer's-language column is for other languages.
+    assert person["first_name_amharic"] and "first_name_local" not in person
+    socio = sections["farmer_socio_economic_health"][0]
+    assert socio["education_level"] == "INTERMEDIARY"
+    assert "education_level" not in person
+    assert socio["family_size"] == 3
     assert sections["farmer_socio_economic_health"][0]["income_sources"] == [
         "SOI_CROP_PRODUCTION", "SOI_LIVESTOCK_PRODUCTION"]
     location = sections["farmer_location"][0]

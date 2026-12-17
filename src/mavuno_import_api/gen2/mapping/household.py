@@ -15,7 +15,12 @@ def household_sections(record: FarmerRecord, head: dict[str, Any],
     report = mapper.report
     members = [compact({"first_name": head.get("first_name"), "middle_name": head.get("middle_name"),
                          "last_name": head.get("last_name"), "gender": head.get("gender"),
-                         "birth_date": head.get("birth_date"), "is_head": True})]
+                         # The head's names in the other two columns, as odk/transform.py lists them.
+                         **{key: head.get(key) for key in (
+                             "first_name_local", "middle_name_local", "last_name_local",
+                             "first_name_amharic", "father_name_amharic", "grandfather_name_amharic")},
+                         "birth_date": head.get("birth_date"), "estimated_age": head.get("estimated_age"),
+                         "is_head": True})]
     for index, farmer in enumerate(record.additional_farmers):
         path = f"additional_farmers[{index}]"
         english = farmer.names.english

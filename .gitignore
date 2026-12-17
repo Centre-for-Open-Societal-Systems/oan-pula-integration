@@ -221,3 +221,7 @@ __marimo__/
 
 # Local stack settings
 .env.gen2
+
+# ci/package_chart.py and the Jenkinsfile: the packaged chart and the published image digest
+/built-chart/
+/.image-digest
