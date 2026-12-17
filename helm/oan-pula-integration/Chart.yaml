@@ -4,3 +4,14 @@ description: Pula (Mavuno) farmer batches into the OAN Farmer Registry. API, Cel
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
+home: https://github.com/Centre-for-Open-Societal-Systems/oan-pula-integration
+sources:
+- https://github.com/Centre-for-Open-Societal-Systems/oan-pula-integration
+# Shown in Rancher's catalogue (oan-staging); the pipeline adds the oan.org/source-* and release annotations when it
+# publishes the chart to oan-helm (ci/package_chart.py).
+annotations:
+  catalog.cattle.io/display-name: OAN Pula Integration
+  oan.org/owner: OpenAgriNet (OAN)
+  oan.org/application-source: https://github.com/Centre-for-Open-Societal-Systems/oan-pula-integration
+  oan.org/chart-source: https://github.com/Centre-for-Open-Societal-Systems/oan-pula-integration/tree/staging/helm/oan-pula-integration
+  org.opencontainers.image.source: https://github.com/Centre-for-Open-Societal-Systems/oan-pula-integration
