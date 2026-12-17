@@ -13,7 +13,11 @@
           "land_id": "DEMO-LAND-2",
           "ownership_type": "tenant",
           "total_land_area": 0.75,
-          "kebele_code": "70203888013"
+          "kebele_code": "70203888013",
+          "land_certificate_image": {
+            "filename": "land-certificate.png",
+            "data_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+          }
         }
       ]
     }

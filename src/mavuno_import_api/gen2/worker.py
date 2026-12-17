@@ -81,6 +81,9 @@ def prepare(session: Session, submission: Submission, context: Context) -> None:
     settings = context.settings
     rows = list(session.scalars(select(Media).where(Media.submission_id == submission.id)))
     _keep_held_certificates(submission, rows, context)
+    # Why a file could not be used ("host ... is not an allowed file source", "source answered 403"),
+    # by ref: media.error keeps the code only. Never the link, whose query can hold its signature.
+    reasons: dict[str, str] = {}
     for media in rows:
         if media.fetched_at is not None or media.error is not None or media.source_url is None:
             continue
@@ -92,6 +95,8 @@ def prepare(session: Session, submission: Submission, context: Context) -> None:
                             retry_state=State(submission.state))
                 return
             media.error = error.code.value
+            if error.detail:
+                reasons[media.ref] = error.detail
         else:
             held = session.scalar(select(Media.id).where(Media.sha256 == checked.sha256,
                                                          Media.blob.is_not(None)).limit(1))
@@ -107,7 +112,9 @@ def prepare(session: Session, submission: Submission, context: Context) -> None:
         # An owned land's certificate is required: without a usable one the farmer is not sent.
         # Pula re-sends the record, with a freshly signed link if the old one expired.
         transition(session, submission, State.REJECTED, error_code=failed[0].error,
-                   error_detail="; ".join(f"{media.ref}: {media.error} (required file)" for media in failed))
+                   error_detail="; ".join(f"{media.ref}: {media.error} (required file)"
+                                          + (f": {reasons[media.ref]}" if media.ref in reasons else "")
+                                          for media in failed))
         cascade(session, submission)
         return
     payload, warnings = submission.mapped_payload, list(submission.warnings)
@@ -117,7 +124,9 @@ def prepare(session: Session, submission: Submission, context: Context) -> None:
         elif media.error:
             # Any other file (the farmer's photo) is dropped; it never fails the farmer.
             payload = strip_ref(payload, media.ref)
-            warnings.append({"code": media.error, "field": media.ref, "message": "file dropped"})
+            warnings.append({"code": media.error, "field": media.ref,
+                             "message": f"file dropped: {reasons[media.ref]}" if media.ref in reasons
+                             else "file dropped"})
     submission.mapped_payload, submission.warnings, submission.frozen_at = payload, warnings, utcnow()
     transition(session, submission, State.READY)
 

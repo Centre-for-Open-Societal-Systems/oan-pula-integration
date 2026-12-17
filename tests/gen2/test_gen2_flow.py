@@ -29,7 +29,7 @@ def post(api, *payloads, path="batch"):
 def post_land(api, farm_id="ET-0002-1", fin="444455556666", **land):
     return send(api, "land-information", {"records": [{
         "record_id": "l", "farm_id": farm_id, "national_id": {"type": "uid", "value": fin},
-        "land_information": [{"land_id": "LAND-2", "ownership_type": "tenant", "total_land_area": 0.75,
+        "land_information": [{"land_id": "LAND-2", "ownership_type": "crop_share", "total_land_area": 0.75,
                               "kebele_code": "70203888013", **land}]}]})
 
 
@@ -379,6 +379,16 @@ def test_a_bad_certificate_is_never_sent(api, context, registry):
     assert get("ET-0002-1").error_code == "media_invalid" and registry.calls == []
 
 
+def test_a_refused_certificate_says_why(api, context, registry):
+    """The reason is kept with the code, so /failures says what to fix; the link is not."""
+    post(api, changed(land_certificate_image="https://picsum.photos/seed/x/200/300?sig=secret"))
+    drain(context)
+    submission = get("ET-0002-1")
+    assert submission.error_code == "media_invalid" and registry.calls == []
+    assert "host 'picsum.photos' is not an allowed file source" in submission.error_detail
+    assert "secret" not in submission.error_detail
+
+
 def test_signed_links_are_not_kept(api, context, registry):
     registry.media["/cert-1.pdf"] = httpx.Response(200, content=PDF)
     post(api, record())
@@ -438,7 +448,7 @@ def test_crops_on_a_new_land_wait_for_the_land(api, context, registry):
     register(api, context, registry)
     payload = single()
     lands = payload["farmer"]["production"]["land_information"]
-    lands.insert(0, {"land_id": "LAND-9", "ownership_type": "tenant", "total_land_area": 1,
+    lands.insert(0, {"land_id": "LAND-9", "ownership_type": "crop_share", "total_land_area": 1,
                      "kebele_code": "70203888013"})
     payload["farmer"]["production"]["crop_information"] = [{"crop_code": "maize"}]
     post(api, payload)

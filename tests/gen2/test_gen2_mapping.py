@@ -276,6 +276,19 @@ def test_latin_local_name_is_fine_for_other_languages(crosswalk):
     assert not run(payload, crosswalk).report.issues
 
 
+def test_names_in_another_language_are_optional_but_amharic_ones_are_not(crosswalk):
+    """farmer-registry #504: the *_local names are optional; #502 keeps the Amharic ones required."""
+    payload = record(additional_farmers=[], other_household_members=[])
+    payload["farmer"]["location"]["primary_language_code"] = "om"
+    payload["farmer"]["names"]["other"] = {"given": None, "family": None, "grandfather": None}
+    result = run(payload, crosswalk)
+    assert not result.report.issues
+    assert "first_name_local" not in result.farmers[0].payload["sections"]["farmer_personal_details"][0]
+    payload["farmer"]["location"]["primary_language_code"] = "am"
+    payload["farmer"]["names"]["amharic"] = {"given": None, "family": None, "grandfather": None}
+    assert Code.CONTRACT_INVALID in codes(run(payload, crosswalk))
+
+
 def test_farmer_photo_is_kept(crosswalk):
     payload = record(survey_images=[{"label": "field_photo", "url": URL},
                                     {"label": "farmer_photo", "url": URL}])
@@ -409,3 +422,14 @@ def test_the_personal_phone_question_is_always_answered(crosswalk, sent, phones,
     data["farmer"]["contact"].update(has_personal_phone=sent, phones=phones)
     person = run(data, crosswalk).farmers[0].payload["sections"]["farmer_personal_details"][0]
     assert person["has_personal_phone"] is answer
+
+
+@pytest.mark.parametrize(("ownership", "needs_certificate"), [("owner", True), ("tenant", True), ("crop_share", False)])
+def test_a_certificate_is_required_for_an_owner_or_a_tenant(crosswalk, ownership, needs_certificate):
+    """As the registry's form asks it (ODK form 2.4.4, farmer-registry #502)."""
+    data = record()
+    land = data["farmer"]["production"]["land_information"][0]
+    land.update(ownership_type=ownership)
+    land.pop("land_certificate_image", None)
+    issues = [issue.field for issue in run(data, crosswalk).report.issues]
+    assert any(field.endswith("land_certificate_image") for field in issues) is needs_certificate

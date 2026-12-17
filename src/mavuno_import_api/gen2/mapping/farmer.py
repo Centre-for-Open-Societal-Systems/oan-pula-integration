@@ -44,6 +44,8 @@ ETHIOPIC_SCRIPT_LANGUAGES = frozenset({"AMHARIC", "TIGRINYA"})
 MAX_PULA_ID = 64
 MAX_LAND_ID = 50
 MIN_LAND_HECTARES = 0.01
+# The land a certificate is required for: an owner's or a tenant's (farmer-registry #502).
+CERTIFICATE_OWNERSHIP = frozenset({"OWNER", "TENANT"})
 
 
 # Ethiopia's extent, with a margin for border kebeles.
@@ -97,8 +99,11 @@ class FarmerMapper:
         for part, label in parts:
             text = clean(part)
             if text is None:
-                self.report.error(Code.CONTRACT_INVALID, f"{path}.names.{block}.{label}",
-                                  "a local-language name is required")
+                # The form requires the Amharic names when the language is Amharic; the names in
+                # another language (*_local) are optional (farmer-registry #504).
+                if amharic:
+                    self.report.error(Code.CONTRACT_INVALID, f"{path}.names.{block}.{label}",
+                                      "a local-language name is required")
             elif amharic and is_ethiopic(text) and not is_amharic_name(text):
                 # Names not in Ge'ez at all are judged by non_geez_name_policy below.
                 self.report.error(Code.CONTRACT_INVALID, f"{path}.names.{block}.{label}",
@@ -322,12 +327,14 @@ class FarmerMapper:
             self.report.error(Code.CONTRACT_INVALID, where, "owned land must include a kebele")
         ref = f"land-{index + 1}"
         spec = media_spec(land.land_certificate_image, f"certificate-{ref}", "land_certificate")
-        if owned:
+        # The registry's form requires the certificate for an owner or a tenant, as ODK form 2.4.4
+        # does (farmer-registry #502); land shared for crops needs none.
+        if (ownership or "").upper() in CERTIFICATE_OWNERSHIP:
             # The image itself: `certificate: true` alone is not a certificate.
             if spec is None:
                 self.report.error(Code.CONTRACT_INVALID, f"{where}.land_certificate_image",
-                                  "owned land must include a land certificate image: an https URL, "
-                                  "or {\"filename\", \"data_base64\"}")
+                                  f"{(ownership or '').lower()} land must include a land certificate image: "
+                                  "an https URL, or {\"filename\", \"data_base64\"}")
             else:
                 spec = replace(spec, required=True)
         row_out = compact({"land_ref": ref, "land_id": land_id, "land_ownership_type": ownership,
