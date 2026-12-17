@@ -83,8 +83,16 @@ pipeline {
                         digest=$(aws ecr describe-images --region "$AWS_REGION" --repository-name "$ECR_REPOSITORY" \
                           --image-ids "imageTag=$IMAGE_TAG" --query 'imageDetails[0].imageDigest' --output text)
                         echo "published $image ($digest)"
+                        printf '%s' "$digest" > .image-digest
                         docker rmi "$image" >/dev/null || true
                     '''
+                    script {
+                        // The chart published to oan-helm pins the image by this digest (stage Chart).
+                        env.IMAGE_DIGEST = readFile('.image-digest').trim()
+                        if (!(env.IMAGE_DIGEST ==~ /sha256:[0-9a-f]{64}/)) {
+                            error("Could not read the published image's digest: '${env.IMAGE_DIGEST}'")
+                        }
+                    }
                 }
             }
         }
@@ -140,6 +148,28 @@ pipeline {
                           --wait --timeout 10m
                         kubectl get pods -n "$HELM_NAMESPACE" -l app.kubernetes.io/instance="$HELM_RELEASE" -o wide
                     '''
+                }
+            }
+        }
+        // The chart in oan-helm's channels, as the other application repositories publish theirs (oan-helm
+        // docs/chart-channels.md), after the deploy succeeded: helm/oan-pula-integration with this build's image
+        // pinned by digest, version <pyproject.toml version>-<branch>.<build> (= IMAGE_TAG), to oan-helm
+        // repository/develop/ (develop) or repository/staging/ (staging: Rancher's oan-staging, from which UAT
+        // installs). UNSTABLE (not failed) when it fails: the release already runs.
+        stage('Chart') {
+            when { allOf { anyOf { branch 'develop'; branch 'staging' }; not { changeRequest() } } }
+            steps {
+                catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+                    script {
+                        env.COMMIT_SUBJECT = sh(returnStdout: true, script: 'git log -1 --pretty=%s').trim()
+                    }
+                    withEnv(["IMAGE_REPOSITORY=${env.ECR_REGISTRY}/${env.ECR_REPOSITORY}"]) {
+                        sh 'python3 ci/package_chart.py package'
+                    }
+                    withCredentials([usernamePassword(credentialsId: 'oan-helm-fork-token',
+                                                      usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
+                        sh 'python3 ci/package_chart.py publish'
+                    }
                 }
             }
         }
