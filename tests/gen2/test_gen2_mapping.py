@@ -11,9 +11,11 @@ from mavuno_import_api.gen2.config import Settings
 from mavuno_import_api.gen2.contract.models import FarmerRecord
 from mavuno_import_api.gen2.crosswalk.loader import DATA
 from mavuno_import_api.gen2.crosswalk.guard import invalid_codes
+from mavuno_import_api.gen2.delivery import Job, record_of
 from mavuno_import_api.gen2.crosswalk.table import Crosswalk, GeoRow
 from mavuno_import_api.gen2.errors import Code
 from mavuno_import_api.gen2.mapping.farmer import map_record
+from mavuno_import_api.gen2.normalise.text import form_phone
 
 TODAY = date(2026, 11, 4)
 KEBELE = GeoRow("70203888013", "Menena", "ET080219", "Mirab Abaya", "ET0802", "Gamo", "ET08",
@@ -55,7 +57,11 @@ def test_head_sections(crosswalk):
     assert sections["farmer_personal_details"][0]["estimated_age"] == 36
     person = sections["farmer_personal_details"][0]
     assert person["knows_exact_birth_date"] is True
-    assert person["mother_tongue"] == person["local_language"] == "AMHARIC"
+    # The form asks both languages in Location Information.
+    location = sections["farmer_location"][0]
+    assert location["mother_tongue"] == location["local_language"] == "AMHARIC"
+    assert "mother_tongue" not in person and "local_language" not in person
+    assert person["has_personal_phone"] is True
     # The Amharic names go to their own column; the farmer's-language column is for other languages.
     assert person["first_name_amharic"] and "first_name_local" not in person
     socio = sections["farmer_socio_economic_health"][0]
@@ -74,6 +80,23 @@ def test_phones_are_deduped_and_one_is_primary(crosswalk):
     phones = run(record(), crosswalk).farmers[0].payload["sections"]["farmer_phones"]
     assert [phone["phone_number"] for phone in phones] == ["911000111", "922000222"]
     assert [phone["is_primary"] for phone in phones] == [False, True]
+
+
+def test_a_new_farmers_phones_go_as_the_form_takes_them(crosswalk):
+    """The registry's form takes 251 then nine digits (^251\\d{9}$), checked on the number sent."""
+    farmer = run(record(), crosswalk).farmers[0]
+    job = Job(message_id="m-1", pula_id=farmer.pula_id, role=farmer.role, payload=farmer.payload,
+              done={"documents": {"certificate-land-1": "doc-1"}})
+    sent = record_of(job)["sections"]["farmer_phones"]
+    assert [phone["phone_number"] for phone in sent] == ["251911000111", "251922000222"]
+    # The mapped payload keeps the nine digits the register holds, to match them on an update.
+    assert farmer.payload["sections"]["farmer_phones"][0]["phone_number"] == "911000111"
+
+
+@pytest.mark.parametrize("value, sent", [("911000111", "251911000111"), ("0911000111", "251911000111"),
+                                         ("+251911000111", "251911000111"), ("251911000111", "251911000111")])
+def test_form_phone(value, sent):
+    assert form_phone(value) == sent
 
 
 def test_children_hang_on_a_land_and_dupes_merge(crosswalk):
@@ -253,6 +276,19 @@ def test_latin_local_name_is_fine_for_other_languages(crosswalk):
     assert not run(payload, crosswalk).report.issues
 
 
+def test_names_in_another_language_are_optional_but_amharic_ones_are_not(crosswalk):
+    """farmer-registry #504: the *_local names are optional; #502 keeps the Amharic ones required."""
+    payload = record(additional_farmers=[], other_household_members=[])
+    payload["farmer"]["location"]["primary_language_code"] = "om"
+    payload["farmer"]["names"]["other"] = {"given": None, "family": None, "grandfather": None}
+    result = run(payload, crosswalk)
+    assert not result.report.issues
+    assert "first_name_local" not in result.farmers[0].payload["sections"]["farmer_personal_details"][0]
+    payload["farmer"]["location"]["primary_language_code"] = "am"
+    payload["farmer"]["names"]["amharic"] = {"given": None, "family": None, "grandfather": None}
+    assert Code.CONTRACT_INVALID in codes(run(payload, crosswalk))
+
+
 def test_farmer_photo_is_kept(crosswalk):
     payload = record(survey_images=[{"label": "field_photo", "url": URL},
                                     {"label": "farmer_photo", "url": URL}])
@@ -375,3 +411,25 @@ def test_every_farmer_pula_sends_is_flagged_a_farmer(crosswalk):
     result = run(record(), crosswalk)
     assert [farmer.payload["sections"]["farmer_socio_economic_health"][0]["is_farmer"]
             for farmer in result.farmers] == [True, True]
+
+
+@pytest.mark.parametrize(("sent", "phones", "answer"), [
+    (None, [{"number": "251911000111", "type": "primary"}], True),  # not sent: yes, the farmer has a number
+    (False, [{"number": "251911000111", "type": "family"}], False),  # sent: kept
+])
+def test_the_personal_phone_question_is_always_answered(crosswalk, sent, phones, answer):
+    data = record()
+    data["farmer"]["contact"].update(has_personal_phone=sent, phones=phones)
+    person = run(data, crosswalk).farmers[0].payload["sections"]["farmer_personal_details"][0]
+    assert person["has_personal_phone"] is answer
+
+
+@pytest.mark.parametrize(("ownership", "needs_certificate"), [("owner", True), ("tenant", True), ("crop_share", False)])
+def test_a_certificate_is_required_for_an_owner_or_a_tenant(crosswalk, ownership, needs_certificate):
+    """As the registry's form asks it (ODK form 2.4.4, farmer-registry #502)."""
+    data = record()
+    land = data["farmer"]["production"]["land_information"][0]
+    land.update(ownership_type=ownership)
+    land.pop("land_certificate_image", None)
+    issues = [issue.field for issue in run(data, crosswalk).report.issues]
+    assert any(field.endswith("land_certificate_image") for field in issues) is needs_certificate

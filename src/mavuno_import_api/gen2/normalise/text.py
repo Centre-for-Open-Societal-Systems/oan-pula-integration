@@ -63,6 +63,16 @@ def national_phone(value: object) -> str | None:
     return match.group(1) if match else None
 
 
+def form_phone(value: object) -> object:
+    """A phone as the registry's form takes it: 251 then the nine national digits.
+
+    The form checks the number as sent (^251\\d{9}$) and the registry then keeps its nine
+    national digits, so the register still holds what national_phone gives.
+    """
+    national = national_phone(value)
+    return f"251{national}" if national else value
+
+
 def parse_date(value: object) -> date | None:
     """A Gregorian ISO date or datetime; None when it is not one."""
     text = clean(value)

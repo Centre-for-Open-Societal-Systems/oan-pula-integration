@@ -12,7 +12,8 @@ from typing import Any
 FIELDS: dict[str, dict[str, str]] = {
     "farmer_personal_details": {
         "gender": "GENDER", "marital_status": "MARITAL_STATUS", "language_spoken": "LANGUAGE",
-        "local_language": "LANGUAGE", "mother_tongue": "LANGUAGE", "farming_type": "FARMING_TYPE"},
+        "farming_type": "FARMING_TYPE"},
+    "farmer_location": {"local_language": "LANGUAGE", "mother_tongue": "LANGUAGE"},
     "farmer_phones": {"phone_type": "PHONE_NUMBER_TYPE"},
     "farmer_socio_economic_health": {"education_level": "EDUCATION_LEVEL",
                                      "income_sources": "SOURCE_OF_INCOME",

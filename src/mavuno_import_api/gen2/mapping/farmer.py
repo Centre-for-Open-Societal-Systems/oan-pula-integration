@@ -44,6 +44,8 @@ ETHIOPIC_SCRIPT_LANGUAGES = frozenset({"AMHARIC", "TIGRINYA"})
 MAX_PULA_ID = 64
 MAX_LAND_ID = 50
 MIN_LAND_HECTARES = 0.01
+# The land a certificate is required for: an owner's or a tenant's (farmer-registry #502).
+CERTIFICATE_OWNERSHIP = frozenset({"OWNER", "TENANT"})
 
 
 # Ethiopia's extent, with a margin for border kebeles.
@@ -55,6 +57,9 @@ def in_ethiopia(longitude: float, latitude: float) -> bool:
     return (ETHIOPIA_LONGITUDE[0] <= longitude <= ETHIOPIA_LONGITUDE[1]
             and ETHIOPIA_LATITUDE[0] <= latitude <= ETHIOPIA_LATITUDE[1])
 
+
+# Asked in Location Information, not with the names.
+LOCATION_LANGUAGES = ("mother_tongue", "local_language")
 
 class FarmerMapper:
     def __init__(self, crosswalk: Crosswalk, settings: Settings, report: Report, today: date) -> None:
@@ -94,8 +99,11 @@ class FarmerMapper:
         for part, label in parts:
             text = clean(part)
             if text is None:
-                self.report.error(Code.CONTRACT_INVALID, f"{path}.names.{block}.{label}",
-                                  "a local-language name is required")
+                # The form requires the Amharic names when the language is Amharic; the names in
+                # another language (*_local) are optional (farmer-registry #504).
+                if amharic:
+                    self.report.error(Code.CONTRACT_INVALID, f"{path}.names.{block}.{label}",
+                                      "a local-language name is required")
             elif amharic and is_ethiopic(text) and not is_amharic_name(text):
                 # Names not in Ge'ez at all are judged by non_geez_name_policy below.
                 self.report.error(Code.CONTRACT_INVALID, f"{path}.names.{block}.{label}",
@@ -319,12 +327,14 @@ class FarmerMapper:
             self.report.error(Code.CONTRACT_INVALID, where, "owned land must include a kebele")
         ref = f"land-{index + 1}"
         spec = media_spec(land.land_certificate_image, f"certificate-{ref}", "land_certificate")
-        if owned:
+        # The registry's form requires the certificate for an owner or a tenant, as ODK form 2.4.4
+        # does (farmer-registry #502); land shared for crops needs none.
+        if (ownership or "").upper() in CERTIFICATE_OWNERSHIP:
             # The image itself: `certificate: true` alone is not a certificate.
             if spec is None:
                 self.report.error(Code.CONTRACT_INVALID, f"{where}.land_certificate_image",
-                                  "owned land must include a land certificate image: an https URL, "
-                                  "or {\"filename\", \"data_base64\"}")
+                                  f"{(ownership or '').lower()} land must include a land certificate image: "
+                                  "an https URL, or {\"filename\", \"data_base64\"}")
             else:
                 spec = replace(spec, required=True)
         row_out = compact({"land_ref": ref, "land_id": land_id, "land_ownership_type": ownership,
@@ -483,12 +493,20 @@ class FarmerMapper:
             self.report.warn(Code.CONTRACT_INVALID, f"{path}.contact.email", "not a valid address; dropped")
             email = None
         # The names live in the personal details section on develop.
+        # The form asks the mother tongue and the Local Language in Location Information, as the
+        # ODK form does; language_spoken stays here, the language the names are checked against.
+        languages = {key: name[key] for key in LOCATION_LANGUAGES if key in name}
+        phones = self.phones(farmer, path)
+        has_personal_phone = to_bool(farmer.contact.has_personal_phone)
         out["farmer_personal_details"] = [compact({
-            **name, **personal, "farming_type": farming,
-            "has_personal_phone": to_bool(farmer.contact.has_personal_phone),
+            **{key: value for key, value in name.items() if key not in LOCATION_LANGUAGES},
+            **personal, "farming_type": farming,
+            # Required on the form. Not sent: yes when the farmer has a number, as the registry's
+            # ODK import answers it (odk/transform.py).
+            "has_personal_phone": bool(phones) if has_personal_phone is None else has_personal_phone,
             "email": email, "emails": [{"address": email, "is_primary": True}] if email else None})]
         out["farmer_photo"] = [{}]
-        out["farmer_phones"] = self.phones(farmer, path)
+        out["farmer_phones"] = phones
         # The record's household summary is its own farmer's family; an additional farmer sends none.
         family = self.family(record) if farmer is record.farmer else {}
         out["farmer_socio_economic_health"] = [compact({
@@ -508,7 +526,7 @@ class FarmerMapper:
             "is_psnp_user": self.required_bool(farmer.demographics.is_psnp_user,
                                                f"{path}.demographics.is_psnp_user"),
             "disabled": to_bool(farmer.demographics.is_disabled)})]
-        out["farmer_location"] = [self.location_section(geo, coordinates)]
+        out["farmer_location"] = [{**self.location_section(geo, coordinates), **languages}]
         lands = [self.land(land, index, geo, path, media)
                  for index, land in enumerate(farmer.production.land_information)]
         children = self.children(farmer, lands, path)

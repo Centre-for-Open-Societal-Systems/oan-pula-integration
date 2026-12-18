@@ -18,6 +18,7 @@ from .records import HOUSEHOLD_REGISTER, record_id, resolved
 from .register import Register, Section, WriteRefused, reference_woreda
 from ..config import Settings
 from ..errors import Code
+from ..normalise.text import form_phone
 
 # The mapped sections merged into the farmer's own record.
 FARMER_SECTIONS = ("farmer_household_lookup", "farmer_identity", "farmer_personal_details", "farmer_photo",
@@ -143,6 +144,8 @@ class Planner:
         primary = next((phone["phone_number"] for phone in sent if phone.get("is_primary")), None)
         for index, phone in enumerate(sent):
             match = next((row for row in current if row["phone_number"] == phone["phone_number"]), None)
+            # A new row is a form answer, checked as sent: 251 then the nine digits.
+            phone = phone if match else {**phone, "phone_number": form_phone(phone["phone_number"])}
             rows.append(self._row(section, match, phone, link=farmer_id,
                                   new_id=record_id(self.message_id, "farmer_phones", index)))
         numbers = {phone["phone_number"] for phone in sent}
