@@ -1,6 +1,7 @@
 // One multibranch job, as farmer-registry's. Every branch and pull request is tested and built.
-// Only develop (not a pull request) goes on to publish the image to ECR and deploy it to dev,
-// namespace farmer-services, next to the dev Farmer Registry (namespace farmer).
+// Only develop and staging (not a pull request) go on to publish the image to ECR and deploy it:
+// develop to dev, staging to staging, both in namespace farmer-services, next to that environment's
+// Farmer Registry (namespace farmer).
 // What has to exist first is in docs/DEPLOYMENT.md.
 pipeline {
     agent any
@@ -14,7 +15,9 @@ pipeline {
         ECR_REPOSITORY = 'eoan/pula-integration/mavuno-import-api'
         HELM_RELEASE = 'oan-pula-integration'
         HELM_NAMESPACE = 'farmer-services'
-        KUBECONFIG_CREDENTIAL = 'farmer-dev-kubeconfig'
+        // The branch picks the environment: staging deploys to the staging cluster, develop to dev.
+        DEPLOY_ENVIRONMENT = "${env.BRANCH_NAME == 'staging' ? 'staging' : 'dev'}"
+        KUBECONFIG_CREDENTIAL = "${env.BRANCH_NAME == 'staging' ? 'staging-farmer-kubeconfig' : 'farmer-dev-kubeconfig'}"
         // The secret the chart reads its credentials from; created by an administrator, never by CI.
         APP_SECRET = 'oan-pula-integration'
     }
@@ -53,7 +56,7 @@ pipeline {
             }
         }
         stage('Publish') {
-            when { allOf { branch 'develop'; not { changeRequest() } } }
+            when { allOf { anyOf { branch 'develop'; branch 'staging' }; not { changeRequest() } } }
             steps {
                 withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-ecr-creds']]) {
                     script {
@@ -80,15 +83,23 @@ pipeline {
                         digest=$(aws ecr describe-images --region "$AWS_REGION" --repository-name "$ECR_REPOSITORY" \
                           --image-ids "imageTag=$IMAGE_TAG" --query 'imageDetails[0].imageDigest' --output text)
                         echo "published $image ($digest)"
+                        printf '%s' "$digest" > .image-digest
                         docker rmi "$image" >/dev/null || true
                     '''
+                    script {
+                        // The chart published to oan-helm pins the image by this digest (stage Chart).
+                        env.IMAGE_DIGEST = readFile('.image-digest').trim()
+                        if (!(env.IMAGE_DIGEST ==~ /sha256:[0-9a-f]{64}/)) {
+                            error("Could not read the published image's digest: '${env.IMAGE_DIGEST}'")
+                        }
+                    }
                 }
             }
         }
-        stage('Deploy (dev)') {
+        stage('Deploy') {
             when {
                 beforeAgent true
-                allOf { branch 'develop'; not { changeRequest() } }
+                allOf { anyOf { branch 'develop'; branch 'staging' }; not { changeRequest() } }
             }
             agent { label 'oan-ci-deploy' }
             options { timeout(time: 15, unit: 'MINUTES') }
@@ -97,8 +108,9 @@ pipeline {
                 withCredentials([file(credentialsId: env.KUBECONFIG_CREDENTIAL, variable: 'KUBECONFIG')]) {
                     sh '''
                         set -eu
-                        # The namespace and the deployer's access to it are made by an administrator
-                        # (ci/k8s/farmer-services-deploy-rbac.yaml): farmer-ci may not read or create
+                        echo "Deploying $IMAGE_TAG to $DEPLOY_ENVIRONMENT, namespace $HELM_NAMESPACE"
+                        # The namespace and the deployer's access to it are made by an administrator, on each
+                        # cluster (ci/k8s/farmer-services-deploy-rbac.yaml): farmer-ci may not read or create
                         # namespaces at cluster scope, so it looks for the Secret inside it instead.
                         if ! found=$(kubectl get secret "$APP_SECRET" -n "$HELM_NAMESPACE" -o name 2>&1); then
                           case "$found" in
@@ -130,12 +142,34 @@ pipeline {
                         fi
                         helm upgrade --install "$HELM_RELEASE" helm/oan-pula-integration \
                           --namespace "$HELM_NAMESPACE" \
-                          -f helm/environments/dev.yaml \
+                          -f "helm/environments/$DEPLOY_ENVIRONMENT.yaml" \
                           --set image.repository="$ECR_REGISTRY/$ECR_REPOSITORY" \
                           --set image.tag="$IMAGE_TAG" \
                           --wait --timeout 10m
                         kubectl get pods -n "$HELM_NAMESPACE" -l app.kubernetes.io/instance="$HELM_RELEASE" -o wide
                     '''
+                }
+            }
+        }
+        // The chart in oan-helm's channels, as the other application repositories publish theirs (oan-helm
+        // docs/chart-channels.md), after the deploy succeeded: helm/oan-pula-integration with this build's image
+        // pinned by digest, version <pyproject.toml version>-<branch>.<build> (= IMAGE_TAG), to oan-helm
+        // repository/develop/ (develop) or repository/staging/ (staging: Rancher's oan-staging, from which UAT
+        // installs). UNSTABLE (not failed) when it fails: the release already runs.
+        stage('Chart') {
+            when { allOf { anyOf { branch 'develop'; branch 'staging' }; not { changeRequest() } } }
+            steps {
+                catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+                    script {
+                        env.COMMIT_SUBJECT = sh(returnStdout: true, script: 'git log -1 --pretty=%s').trim()
+                    }
+                    withEnv(["IMAGE_REPOSITORY=${env.ECR_REGISTRY}/${env.ECR_REPOSITORY}"]) {
+                        sh 'python3 ci/package_chart.py package'
+                    }
+                    withCredentials([usernamePassword(credentialsId: 'oan-helm-fork-token',
+                                                      usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
+                        sh 'python3 ci/package_chart.py publish'
+                    }
                 }
             }
         }

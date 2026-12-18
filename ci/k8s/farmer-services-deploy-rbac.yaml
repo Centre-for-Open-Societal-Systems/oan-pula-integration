@@ -1,6 +1,8 @@
 # Let farmer:farmer-ci (the deployer in the Jenkins credential farmer-dev-kubeconfig) deploy
-# oan-pula-integration into namespace farmer-services on the dev cluster: the Jenkinsfile's
-# "Deploy (dev)" stage. farmer-ci is namespaced and may not create (or even get) namespaces, so the
+# oan-pula-integration into namespace farmer-services: the Jenkinsfile's
+# "Deploy" stage. Apply it on the dev cluster, and on the staging cluster for staging-farmer-kubeconfig
+# (change the subject first if the staging deployer is not farmer:farmer-ci). farmer-ci is namespaced
+# and may not create (or even get) namespaces, so the
 # namespace is made here, and the built-in admin ClusterRole is bound in this one namespace only, the
 # same pattern as livestock-registry ci/k8s/livestock-deploy-rbac.yaml. Nothing in farmer changes.
 #

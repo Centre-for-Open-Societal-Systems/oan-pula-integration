@@ -223,6 +223,11 @@ __marimo__/
 # Every local env file (secrets); only the example is committed.
 .env.*
 !.env.example
+.env.gen2
 
 # Local only: joins the local registry stack's Docker network.
 docker-compose.override.yml
+
+# ci/package_chart.py and the Jenkinsfile: the packaged chart and the published image digest
+/built-chart/
+/.image-digest

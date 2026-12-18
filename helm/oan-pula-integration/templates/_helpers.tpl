@@ -5,7 +5,9 @@
 {{- define "pula.labels" -}}
 app.kubernetes.io/name: {{ .Chart.Name }}
 app.kubernetes.io/instance: {{ .Release.Name }}
-app.kubernetes.io/version: {{ .Values.image.tag | default .Chart.AppVersion | quote }}
+{{- /* A chart published to oan-helm pins the tag as <version>@sha256:<digest> (oan-helm scripts/ci/package_chart.py
+     set_image): only the version part is a valid label value. */}}
+app.kubernetes.io/version: {{ .Values.image.tag | default .Chart.AppVersion | toString | splitList "@" | first | trunc 63 | trimSuffix "-" | trimSuffix "." | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
