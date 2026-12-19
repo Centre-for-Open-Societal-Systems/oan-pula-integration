@@ -14,6 +14,7 @@ from ..errors import Code
 from ..normalise.text import digits
 from .records import CROP_REGISTER
 
+FIN_LENGTH = 12
 TEMPORARY_ID_PREFIX = "TEMP-"
 TABLES = frozenset({"farmers", "households", "household_members", "farmer_phones", "lands", "crops",
                     "farm_inputs", "livestocks", "membership_details"})
@@ -127,6 +128,8 @@ class Register:
         queries = [("pula_id = :value", pula_id)]
         if fin:
             queries.append(("replace(foundational_id, ' ', '') = :value", fin))
+        if fin and len(fin) == FIN_LENGTH:
+            queries.append(("replace(fin, ' ', '') = :value", fin))
         if rid:
             queries.append(("rid = :value", rid))
         found: dict[str, dict[str, Any]] = {}
@@ -324,7 +327,8 @@ class Register:
 
 
 def national_id(payload: dict[str, Any]) -> tuple[str | None, str | None]:
-    """(foundational id, rid) of a mapped payload."""
+    """(FAN or FIN, rid) of a mapped payload."""
     identity = payload.get("national_id") or (payload.get("sections", {}).get("farmer_identity")
                                               or [{}])[0]
-    return digits(identity.get("foundational_id")) or None, identity.get("rid")
+    number = identity.get("foundational_id") or identity.get("fin")
+    return digits(number) or None, identity.get("rid")

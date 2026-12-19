@@ -167,8 +167,11 @@ class FarmerMapper:
             self.report.error(Code.ID_INVALID, f"{path}.national_id.value",
                               f"{kind} must be exactly {lengths[kind]} digits")
             return {}
-        if kind in ("uid", "fan"):
+        # The Fayda ID is the FAN. A FIN ("uid") is kept in `fin`, as for migrated farmers.
+        if kind == "fan":
             return {"foundational_id": value, "has_national_id": True}
+        if kind == "uid":
+            return {"fin": value, "has_national_id": True}
         return {"rid": value, "has_national_id": False}
 
     def demographics(self, farmer: Farmer, path: str) -> dict[str, Any]:
@@ -606,7 +609,7 @@ def map_record(record: FarmerRecord, crosswalk: Crosswalk, settings: Settings, t
 
     identity = sections["farmer_identity"][0]
     farmers = [MappedFarmer(farm_id, "head" if is_head else "member_of_household", 0, head_pula_id,
-                            identity.get("foundational_id"),
+                            national_number(identity),
                             envelope(sections, farm_id, head_pula_id, record), head_media,
                             clean(record.farmer.reference_id))]
     if is_head:
@@ -628,7 +631,7 @@ def map_record(record: FarmerRecord, crosswalk: Crosswalk, settings: Settings, t
                 media=media)
             farmers.append(MappedFarmer(
                 pula_id, "additional_farmer", index + 1, farm_id,
-                extra_sections["farmer_identity"][0].get("foundational_id"),
+                national_number(extra_sections["farmer_identity"][0]),
                 envelope(extra_sections, pula_id, farm_id, record), media, clean(extra.reference_id)))
 
     for farmer in farmers:
@@ -642,6 +645,11 @@ def map_record(record: FarmerRecord, crosswalk: Crosswalk, settings: Settings, t
     if len(set(ids)) != len(ids):
         report.error(Code.ID_DUPLICATE, "additional_farmers", "two farmers have the same id")
     return MappedRecord(report, [] if report.issues else farmers)
+
+
+def national_number(identity: dict[str, Any]) -> str | None:
+    """The FAN, else the FIN: one farmer each, and their lengths differ."""
+    return identity.get("foundational_id") or identity.get("fin")
 
 
 def envelope(sections: dict[str, list[Any]], pula_id: str, head_pula_id: str | None,
@@ -667,4 +675,4 @@ def map_land_update(record: LandUpdateRecord, crosswalk: Crosswalk, settings: Se
     payload = {"schema_version": 1, "pula_id": farm_id, "national_id": identity,
                "sections": {"farmer_lands": lands}}
     return MappedRecord(report, [MappedFarmer(farm_id, "land_update", 0, None,
-                                              identity.get("foundational_id"), payload, media)])
+                                              national_number(identity), payload, media)])

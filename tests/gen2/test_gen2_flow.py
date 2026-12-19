@@ -644,6 +644,16 @@ def test_an_update_fills_in_a_missing_farm_id(api, context, registry):
     assert farmer_of(registry, "ET-NEW")["internal_record_id"] == "legacy"
 
 
+def test_a_fin_finds_a_migrated_farmer_who_keeps_it_in_fin(api, context, registry):
+    registry.insert("g2p_register_farmers", internal_record_id="migrated", functional_record_id="FR-1",
+                    foundational_id="4444555566667777", fin="4444 5555 6666", record_status="ACTIVE")
+    post(api, single("ET-NEW", "444455556666"), path="update")
+    drain(context)
+    registry.decide()
+    drain(context)
+    assert farmer_of(registry, "ET-NEW")["internal_record_id"] == "migrated"
+
+
 def test_update_never_creates(api, context, registry):
     post(api, single(), path="update")
     post_land(api, "ET-NOBODY", "999988887777")

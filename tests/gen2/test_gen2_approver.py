@@ -12,13 +12,13 @@ from mavuno_import_api.gen2.approver import AweClient, review, review_change, ru
 from mavuno_import_api.gen2.config import Settings
 from mavuno_import_api.gen2.db import ApproverReview, Intake, Submission, _session_maker, session_scope
 
-GOOD = {"import_source": "PULA", "pula_id": "ET-1", "foundational_id": "111122223333", "rid": None,
+GOOD = {"import_source": "PULA", "pula_id": "ET-1", "foundational_id": None, "fin": "111122223333", "rid": None,
         "geo_lowest_level_value_id": "ET08021918"}
 
 
 @pytest.mark.parametrize(("change", "word"), [
     ({"import_source": "ODK"}, "not a Pula"), ({"pula_id": None}, "farm_id"),
-    ({"foundational_id": None}, "national ID"), ({"geo_lowest_level_value_id": None}, "location"),
+    ({"fin": None}, "national ID"), ({"geo_lowest_level_value_id": None}, "location"),
 ])
 def test_review_leaves_what_it_cannot_vouch_for(change, word):
     outcome = review({**GOOD, **change}, [])
@@ -27,7 +27,8 @@ def test_review_leaves_what_it_cannot_vouch_for(change, word):
 
 def test_review_approves_a_clean_record_and_accepts_a_rid():
     assert review(GOOD, []).approve is True
-    assert review({**GOOD, "foundational_id": None, "rid": "1" * 29}, []).approve is True
+    assert review({**GOOD, "fin": None, "rid": "1" * 29}, []).approve is True
+    assert review({**GOOD, "fin": None, "foundational_id": "1" * 16}, []).approve is True
 
 
 def test_review_leaves_a_held_national_id_and_a_missing_record():
@@ -134,6 +135,15 @@ def test_a_duplicate_is_left_for_an_officer_and_never_rejected(awe, registry):
     assert row.decision == "left_for_officer" and "FR-9" in row.reason
 
 
+@pytest.mark.parametrize("column", ["fin", "foundational_id"])
+def test_a_fin_already_in_the_register_is_left_for_an_officer(awe, registry, column):
+    intake(registry, S1)
+    registry.insert("g2p_register_farmers", internal_record_id="m", functional_record_id="FR-7",
+                    record_status="ACTIVE", **{column: "1111 2222 3333"})
+    awe[0].tasks = [task("t1", S1)]
+    assert run(awe, registry) == {"approved": 0, "left": 1}
+
+
 def test_a_task_left_once_is_not_reviewed_again(awe, registry):
     intake(registry, S1, geo_lowest_level_value_id=None)
     awe[0].tasks = [task("t1", S1)]
@@ -150,7 +160,7 @@ def test_our_update_is_approved(awe, registry):
     assert run(awe, registry) == {"approved": 1, "left": 0}
 
 
-@pytest.mark.parametrize("field", ["foundational_id", "rid", "pula_id", "has_national_id"])
+@pytest.mark.parametrize("field", ["foundational_id", "fin", "rid", "pula_id", "has_national_id"])
 def test_a_change_of_identity_is_left_for_an_officer(field):
     outcome = review_change([{"first_name": "Abebe"}, {field: "1"}])
     assert outcome.approve is False and field in outcome.reason
